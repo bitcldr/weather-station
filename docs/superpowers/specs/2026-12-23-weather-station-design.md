@@ -171,7 +171,7 @@ The code has two parts. The first part is portable C++ without any ESP-IDF code,
 
 One processor core draws. The other core handles the network.
 
-The device part uses the published board package `waveshare/esp32_s3_touch_amoled_2_16`, version 2.0.1 or newer, with ESP-IDF 5.5 or newer. The typeface is Urbanist, which has an open license.
+The device part uses the published board package `waveshare/esp32_s3_touch_amoled_2_16`, version 2.0.2 or newer, with ESP-IDF 5.5.5 or newer. The typeface is Urbanist, which has an open license.
 
 ## Main risk: animation speed
 
