@@ -9,6 +9,7 @@
 #include "display.h"
 #include "forecast.h"
 #include "policy.h"
+#include "power.h"
 #include "ui.h"
 
 namespace {
@@ -38,6 +39,14 @@ void fill_forecast(int64_t now, Weather w) {
 
 void draw(lv_timer_t*) {
   const int64_t t = esp_timer_get_time();
+  static int64_t next_power = 0;
+  if (t >= next_power) {
+    const device::Power p = device::power_read();
+    if (p.on_battery != state.on_battery) ESP_LOGI("power", "on battery %d, %d percent", p.on_battery, p.pct);
+    state.on_battery = p.on_battery;
+    state.battery_pct = p.pct;
+    next_power = t + 2000000;
+  }
   const int64_t utc = start + t / 1000000;
   ui->update(state, utc, uint32_t(t / 1000));
   static int shown = -1;

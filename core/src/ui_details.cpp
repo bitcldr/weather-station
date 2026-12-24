@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include "astro.h"
+#include "calendar.h"
 #include "icons.h"
 #include "policy.h"
 #include "scene.h"
@@ -29,13 +30,8 @@ int64_t local_day(int64_t utc, int32_t offset) {
 std::string date(int64_t utc, int32_t offset) {  // such as "24 Jan"
   static const char* const kMonths[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
                                         "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
-  // Counts from 1 March, so that a leap day comes last and every month start follows one formula.
-  const int64_t z = local_day(utc, offset) + 719468;
-  const int64_t doe = z % 146097;
-  const int64_t yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
-  const int64_t doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-  const int64_t m = (5 * doy + 2) / 153;
-  return std::to_string(doy - (153 * m + 2) / 5 + 1) + " " + kMonths[(m + 2) % 12];
+  const DateTime d = to_date_time(utc + offset);
+  return std::to_string(d.day) + " " + kMonths[d.month - 1];
 }
 
 const char* weekday(int64_t day) {  // day 0 was a Thursday
