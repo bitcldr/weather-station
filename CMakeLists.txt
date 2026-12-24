@@ -17,6 +17,8 @@ target_include_directories(cjson SYSTEM PUBLIC ${cjson_src_SOURCE_DIR})
 
 add_subdirectory(core)
 
+add_subdirectory(sim)
+
 enable_testing()
 file(GLOB TEST_SOURCES CONFIGURE_DEPENDS tests/*.cpp)
 add_executable(unit_tests ${TEST_SOURCES})
