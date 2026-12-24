@@ -1,6 +1,6 @@
 # Animation speed on the board
 
-Measured on 2026-12-24 with the speed test in `firmware/main/main.cpp`, 8 seconds per scene, at 240 MHz.
+Measured on 2026-12-24 with a speed test that commit `4dd6338` still has in `firmware/main/main.cpp`, 8 seconds per scene, at 240 MHz.
 The network, the house, and the text were not part of this test.
 
 | Scene | Day (fps) | Night (fps) |
@@ -54,3 +54,19 @@ Now the scene uses dark colors itself.
 | Hourly | 21.1 |
 | Week | 21.4 |
 | Settings | 24.8 |
+
+## With the network
+
+Measured on 2026-12-24 with the home screen and the temporary setup network open.
+
+| Scene | Day (fps) | Night (fps) |
+|-------|-----------|-------------|
+| Clear | 26.4 | 27.8 |
+| Cloudy | 25.7 | 27.4 |
+| Fog | 23.6 | 26.7 |
+| Rain | 26.8 | 24.9 |
+| Snow | 24.3 | 25.9 |
+| Storm | 23.7 | not measured |
+
+The network does not slow the animation. The draw timer must not wait between frames: with a timer of 33 ms,
+the speed fell to about 20 fps, because each frame takes 35 ms and then missed the next slot.

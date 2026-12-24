@@ -1,0 +1,95 @@
+# Weather station
+
+A small animated weather display for the desk. It runs on the Waveshare ESP32-S3-Touch-AMOLED-2.16, a board with a round-cornered touch screen of 480 x 480 pixels.
+
+The home screen shows a landscape with a farmhouse. The sun and the moon move as in the real sky, and the moon has its real phase. The shape of the hill is the temperature of the next hours.
+
+## Use the device
+
+| Gesture | Result |
+|---------|--------|
+| Tap the sky | Sun and moon |
+| Tap the hill | The next 24 hours |
+| Swipe up | The next seven days |
+| Swipe down | Back to the home screen |
+| Hold the screen for 3 seconds | Settings |
+
+The picture turns with the device, so the device can stand on any edge. From 22:00 to 07:00 the screen is dim. A touch makes it bright for 15 seconds.
+
+## Set up the device
+
+1. Connect the device to USB power. The first start shows a QR code.
+2. Scan the code with a phone and join the network `Weather-XXXX`. If the phone says that this network has no internet, stay connected.
+3. If the setup page does not open, go to `http://192.168.4.1`.
+4. Select your Wi-Fi network and enter its password.
+5. Search for your city and select it.
+6. Select the units and tap Finish.
+
+To change the network or the city, open Settings and tap "Set up again" two times. If no phone connects for 5 minutes, the device restarts with the old settings.
+
+The device keeps the Wi-Fi password and the place in its own flash memory. The flash memory is not encrypted, so a person who holds the device can read them. The forecast service receives the coordinates of the place, rounded to about one kilometer.
+
+## Run it on a Mac
+
+The simulator shows the same screens in a window, with a sample forecast. It needs CMake and SDL2.
+
+```sh
+brew install cmake sdl2
+tools/test.sh
+build/sim/sim
+```
+
+`tools/test.sh` builds the simulator and runs the automatic tests. The keys of the simulator are at the top of `sim/main.cpp`.
+
+## Write it to the board
+
+Install ESP-IDF v5.5.7 inside the project one time. Git ignores the `esp` folder.
+
+```sh
+git clone --depth 1 --branch v5.5.7 --recurse-submodules --shallow-submodules \
+  https://github.com/espressif/esp-idf.git esp/esp-idf
+IDF_TOOLS_PATH="$PWD/esp/tools" esp/esp-idf/install.sh esp32s3
+```
+
+Then connect the board and run this command. It replaces the program on the board.
+
+```sh
+tools/flash.sh
+```
+
+`tools/test_board.sh` runs the hardware tests. It removes the settings from the board, so the setup starts again after the next `tools/flash.sh`.
+
+## Structure
+
+| Folder | Contents |
+|--------|----------|
+| `core` | Sky, scene, forecast, and screens in portable C++ |
+| `sim` | The simulator |
+| `tests` | Automatic tests and approved pictures |
+| `firmware/components/device` | Display, touch, storage, clock, power, and motion |
+| `firmware/components/net` | Wi-Fi, setup page, internet time, and forecast requests |
+| `docs` | Design, plan, and speed measurements |
+
+## Test results
+
+Tested on 2026-12-24 on the board.
+
+| Test | Result |
+|------|--------|
+| Automatic tests on the Mac | 113 of 113 pass |
+| Hardware tests on the board | 10 of 10 pass |
+| Speed in the storm scene by day, setup network open | 23.7 fps. The minimum is 20 |
+| Wrong Wi-Fi password | The setup asks again |
+| Restart after the setup | Connects without help |
+| Lost Wi-Fi connection | Connects again after 5 seconds and gets a new forecast |
+| Server with a wrong certificate | Refused. The next attempts follow after 1, 2, and 4 minutes |
+| Frozen screen | The device restarts after 10 seconds |
+| Home screen matches the mockup | Approved by the owner |
+| Reading distance on the desk | Not tested yet |
+| Restart without internet | Not tested yet |
+| Dimming at 22:00 | Not tested on the board yet |
+| 24 hours of operation with one router restart | Not tested yet |
+
+## Credits
+
+Weather data by [Open-Meteo.com](https://open-meteo.com/), under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The text uses the font Urbanist under the SIL Open Font License.
