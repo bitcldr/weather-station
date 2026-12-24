@@ -11,6 +11,8 @@ constexpr Rgb kWhite = rgb(0xffffff);
 
 struct Star { float x, y, r, phase; };
 struct Drop { float x, y, speed; };
+constexpr int kRain = 130;
+constexpr float kRainFall = 500;  // from above the top edge to below the bottom edge
 struct Pine { float x, h; };
 struct Cloud { float x, y, scale, speed; };
 constexpr Cloud kClouds[] = {{60, 215, .55f, 5}, {330, 232, .45f, 3.5f}, {300, 120, 1, 6},
@@ -19,19 +21,23 @@ constexpr Cloud kClouds[] = {{60, 215, .55f, 5}, {330, 232, .45f, 3.5f}, {300, 1
 
 struct Scatter {  // the same random layout as the approved mockup
   std::array<Star, 70> stars;
-  std::array<Drop, 90> drops;
+  std::array<Drop, 90> flakes;
   std::array<Pine, 46> pines;
+  std::array<Drop, kRain> rain;
   Scatter() {
     uint64_t s = 4242;
     const auto rnd = [&s] { return float(double(s = s * 16807 % 2147483647) / 2147483647); };
     for (Star& v : stars) {
       v.x = rnd() * 480; v.y = rnd() * 270; v.r = 0.7f + rnd() * 1.5f; v.phase = rnd() * kTau;
     }
-    for (Drop& v : drops) {
+    for (Drop& v : flakes) {
       v.x = rnd() * 560; v.y = rnd() * 480; v.speed = 0.6f + rnd() * 0.6f;
     }
     for (size_t i = 0; i < pines.size(); ++i) {
       pines[i].x = float(i) * 11 + rnd() * 8; pines[i].h = 10 + rnd() * 13;
+    }
+    for (Drop& v : rain) {
+      v.x = rnd() * (480 + kRainFall * .16f); v.y = rnd() * kRainFall; v.speed = 0.6f + rnd() * 0.6f;
     }
   }
 };
@@ -90,6 +96,23 @@ struct Scene::Look {
   }
 };
 
+struct Scene::Frame {
+  ScenePalette palette;
+  Look look;
+  bool day, southern;
+  double moon_phase;
+  Point orb;
+  Rgb orb_color, petal_color, cloud_color[7];
+  Point leaf[14][10];
+  int cloud_x[7];
+  float star_alpha[70];
+  float shot;  // 0..1 while a shooting star is visible, else -1
+  float flash;  // strength of the lightning, 0 when dark
+  float fog_x[5], fog_alpha;
+  Point drop[kRain];  // filled only while it rains, like the flakes while it snows
+  Point flake[90];
+};
+
 Scene::Look Scene::look_of(Weather w, bool day) {
   Look l{};
   int clouds = 0;
@@ -108,7 +131,7 @@ Scene::Look Scene::look_of(Weather w, bool day) {
       break;
   }
   if (day) l.stars = 0;
-  for (int i = 0; i < clouds; ++i) l.cloud[i] = w == Weather::Clear ? .8f : .96f;
+  for (int i = 0; i < clouds; ++i) l.cloud[i] = w == Weather::Clear ? .8f : 1.f;
   return l;
 }
 
@@ -118,42 +141,47 @@ Scene::CloudShape Scene::make_cloud(float s) {
   CloudShape c;
   c.ox = int(62 * s) + kPad;
   c.oy = int(52 * s) + kPad;
-  c.w = 2 * c.ox;
-  c.h = c.oy + int(30 * s) + kPad + kShadowDrop;
-  const size_t size = size_t(c.w * c.h);
-  c.body.resize(size);
+  const int w = 2 * c.ox;
+  const int h = c.oy + int(30 * s) + kPad + kShadowDrop;
+  const size_t size = size_t(w * h);
+  std::vector<uint8_t> body(size), shadow(size);
   std::vector<float> blur(size), next(size);
   const struct { float x, y, r; } puffs[] = {{-28, -8, 24}, {6, -20, 32}, {38, -2, 20}};
-  for (int y = 0; y < c.h; ++y)
-    for (int x = 0; x < c.w; ++x) {
+  for (int y = 0; y < h; ++y)
+    for (int x = 0; x < w; ++x) {
       const float px = (x + .5f - c.ox) / s, py = (y + .5f - c.oy) / s;
       float d = std::hypot(px - std::clamp(px, -44.f, 44.f), py - 12) - 18;
       for (const auto& p : puffs) d = std::min(d, std::hypot(px - p.x, py - p.y) - p.r);
       const float cover = unit(.5f - d * s);
-      c.body[size_t(y * c.w + x)] = alpha(cover);
-      if (y + kShadowDrop < c.h) blur[size_t((y + kShadowDrop) * c.w + x)] = cover;
+      body[size_t(y * w + x)] = alpha(cover);
+      if (y + kShadowDrop < h) blur[size_t((y + kShadowDrop) * w + x)] = cover;
     }
   constexpr int kRadius = 5;  // three box blurs look like one Gaussian blur
   for (int pass = 0; pass < 6; ++pass) {
     const bool across = pass % 2 == 0;
-    for (int y = 0; y < c.h; ++y)
-      for (int x = 0; x < c.w; ++x) {
+    for (int y = 0; y < h; ++y)
+      for (int x = 0; x < w; ++x) {
         float sum = 0;
         for (int k = -kRadius; k <= kRadius; ++k) {
           const int xx = across ? x + k : x, yy = across ? y : y + k;
-          if (xx >= 0 && xx < c.w && yy >= 0 && yy < c.h) sum += blur[size_t(yy * c.w + xx)];
+          if (xx >= 0 && xx < w && yy >= 0 && yy < h) sum += blur[size_t(yy * w + xx)];
         }
-        next[size_t(y * c.w + x)] = sum / (2 * kRadius + 1);
+        next[size_t(y * w + x)] = sum / (2 * kRadius + 1);
       }
     std::swap(blur, next);
   }
-  c.shadow.resize(size);
-  for (size_t i = 0; i < size; ++i) c.shadow[i] = alpha(blur[i] * .28f * (1 - c.body[i] / 255.f));
+  for (size_t i = 0; i < size; ++i) shadow[i] = alpha(blur[i] * .28f * (1 - body[i] / 255.f));
+  c.body = Mask(w, h, std::move(body));
+  c.shadow = Mask(w, h, std::move(shadow));
   return c;
 }
 
-Scene::Scene(uint16_t* frame)
-    : frame_(frame), backdrop_(size_t(kSize * kSize)), skyline_(kSize), front_(kSize) {
+Scene::~Scene() = default;
+Scene::Scene()
+    : f_(std::make_unique<Frame>()),
+      backdrop_(size_t(kSize * kSize)),
+      skyline_(kSize),
+      front_(kSize) {
   for (size_t i = 0; i < clouds_.size(); ++i) clouds_[i] = make_cloud(kClouds[i].scale);
 }
 
@@ -167,18 +195,18 @@ bool Scene::backdrop_is_old(const SceneInput& in) const {
          in.hill->differs(drawn_hill_, .25f);
 }
 
-void Scene::draw_backdrop(const SceneInput& in, const ScenePalette& p, const Look& look) {
+void Scene::draw_backdrop(const SceneInput& in) {
+  const ScenePalette& p = f_->palette;
+  const Look& look = f_->look;
+  const Point orb = f_->orb;
   Canvas c(backdrop_.data(), kSize, kSize);
   c.vertical_gradient(0, 330, {{0.f, p.sky_top}, {.58f, p.sky_mid}, {1.f, p.sky_low}});
 
   if (in.sky.is_day) {
-    const Point s = arc_point(in.sky.arc, 220);
-    const Rgb color = ::mix(rgb(0xffd34d), rgb(0xff9466), unit(1 - in.sky.height * 1.8f));
-    c.glow(s.x, s.y, 20, 130, ::mix(color, kWhite, .3f), alpha(.55f * look.orb));
+    c.glow(orb.x, orb.y, 20, 130, ::mix(f_->orb_color, kWhite, .3f), alpha(.55f * look.orb));
   } else {
-    const Point m = arc_point(in.sky.arc, 215);
     const float light = float(astro::moon_illumination(in.moon_phase));
-    c.glow(m.x, m.y, 24, 120, rgb(0xfff0cd), alpha((.1f + .34f * light) * look.orb));
+    c.glow(orb.x, orb.y, 24, 120, rgb(0xfff0cd), alpha((.1f + .34f * light) * look.orb));
   }
 
   std::array<float, kSize> y;
@@ -206,112 +234,138 @@ void Scene::draw_backdrop(const SceneInput& in, const ScenePalette& p, const Loo
     front_[x] = int16_t(y[x]);
     skyline_[x] = int16_t(std::min(top[x], y[x]));
   }
+  front_top_ = *std::min_element(front_.begin(), front_.end());
+  skyline_top_ = *std::min_element(skyline_.begin(), skyline_.end());
 }
 
-void Scene::render(const SceneInput& in) {
-  const bool day = in.sky.is_day;
-  const float e = in.sky.height, night_light = unit(-e * 3);
-  const ScenePalette p = mix(scene_palette(e, in.previous), scene_palette(e, in.weather), in.fade);
-  const Look look = Look::mix(look_of(in.previous, day), look_of(in.weather, day), in.fade);
+void Scene::prepare(const SceneInput& in) {
+  Frame& f = *f_;
+  const float e = in.sky.height, night_light = unit(-e * 3), light = unit((e + .25f) / .6f);
+  const uint32_t ms = in.anim_ms;
+  const ScenePalette& p = f.palette;
+  f.day = in.sky.is_day;
+  f.southern = in.southern;
+  f.moon_phase = in.moon_phase;
+  f.palette = mix(scene_palette(e, in.previous), scene_palette(e, in.weather), in.fade);
+  f.look = Look::mix(look_of(in.previous, f.day), look_of(in.weather, f.day), in.fade);
+  const Look& look = f.look;
+
+  f.orb = arc_point(in.sky.arc, f.day ? 220 : 215);
+  if (f.day) {
+    f.orb_color = ::mix(rgb(0xffd34d), rgb(0xff9466), unit(1 - e * 1.8f));
+    f.petal_color = ::mix(f.orb_color, rgb(0xffb01f), .5f);
+    const float turn = cycle(ms, .06f, kTau), beat = cycle(ms, 1.4f, kTau);
+    for (int i = 0; i < 14; ++i) {
+      const float a = turn + i * kTau / 14, ca = std::cos(a), sa = std::sin(a);
+      const float tip = 56 + 2 * std::sin(beat + i);
+      for (int k = 0; k < 10; ++k) {  // two curves: from the base to the tip and back
+        const bool back = k >= 5;
+        const float t = back ? 1 - (k - 5) / 4.f : k / 4.f, side = back ? 7.f : -7.f;
+        const float px = side * (1 - t) * (1 - t) + side * 2 * t * (1 - t);
+        const float py = 39 * (1 - t) * (1 - t) + 49 * 2 * t * (1 - t) + tip * t * t;
+        f.leaf[i][k] = {f.orb.x + px * ca + py * sa, f.orb.y + px * sa - py * ca};
+      }
+    }
+  } else {
+    const float h = f.orb.y / 330;
+    const Rgb behind = h < .58f ? ::mix(p.sky_top, p.sky_mid, h / .58f)
+                                : ::mix(p.sky_mid, p.sky_low, unit((h - .58f) / .42f));
+    f.orb_color = ::mix(behind, rgb(0xfff3cf), look.orb);
+  }
+
+  const float twinkle = cycle(ms, 1.3f, kTau);
+  for (size_t i = 0; i < scatter().stars.size(); ++i)
+    f.star_alpha[i] =
+        night_light * look.stars * (.55f + .45f * std::sin(twinkle + scatter().stars[i].phase));
+  f.shot = cycle(ms, 1, 17) / .9f;
+  if (f.shot >= 1 || e > -.3f || in.weather != Weather::Clear) f.shot = -1;
+
+  const Rgb cloud = ::mix(::mix(rgb(0x4d4b92), kWhite, light), look.cloud_tint, look.cloud_tint_amount);
+  for (size_t i = 0; i < clouds_.size(); ++i) {
+    const float x = std::fmod(kClouds[i].x + cycle(ms, kClouds[i].speed, 660) + 90, 660.f) - 90;
+    f.cloud_x[i] = int(std::lround(x)) - clouds_[i].ox;
+    f.cloud_color[i] = ::mix(cloud, p.sky_mid, i % 2 ? .22f : .04f);
+  }
+
+  f.flash = look.storm * std::max(1 - cycle(ms, 1, 7) / .28f, 0.f);
+  f.fog_alpha = lerp(.13f, .34f, light) * look.fog;
+  for (int i = 0; i < 5; ++i) f.fog_x[i] = std::fmod(i * 137 + cycle(ms, 5.f + i * 2, 700), 700.f) - 200;
+
+  const float sway = cycle(ms, .8f, kTau);
+  if (look.rain > 0)
+    for (size_t i = 0; i < kRain; ++i) {
+      const Drop& d = scatter().rain[i];
+      const float fall = std::fmod(d.y + cycle(ms, 430 * d.speed, kRainFall), kRainFall);
+      f.drop[i] = {d.x - fall * .16f, fall - 20};
+    }
+  if (look.snow > 0)
+    for (size_t i = 0; i < scatter().flakes.size(); ++i) {
+      const Drop& d = scatter().flakes[i];
+      f.flake[i] = {std::fmod(d.x + std::sin(sway + float(i)) * 13 + 500, 500.f),
+                    std::fmod(d.y + cycle(ms, 36 * d.speed, 490), 490.f)};
+    }
 
   if (backdrop_is_old(in)) {
-    draw_backdrop(in, p, look);
+    draw_backdrop(in);
     drawn_ = in;
     drawn_hill_ = *in.hill;
     drawn_once_ = true;
   }
-  std::memcpy(frame_, backdrop_.data(), backdrop_.size() * sizeof(uint16_t));
+}
 
-  Canvas c(frame_, kSize, kSize);
-  c.clip_skyline(skyline_.data());
+void Scene::draw(uint16_t* rows, int y0, int count) const {
+  const Frame& f = *f_;
+  const Look& look = f.look;
+  std::memcpy(rows, &backdrop_[size_t(y0 * kSize)], size_t(count * kSize) * sizeof(uint16_t));
+  Canvas c(rows, kSize, count, y0);
+  c.clip_skyline(skyline_.data(), skyline_top_);
 
-  if (look.stars * night_light > .02f) {
-    const float t = cycle(in.anim_ms, 1.3f, kTau);
-    for (const Star& s : scatter().stars) {
-      const float a = night_light * look.stars * (.55f + .45f * std::sin(t + s.phase));
-      if (a > .02f) c.circle(s.x, s.y, s.r, kWhite, alpha(a));
-    }
-    const float shot = cycle(in.anim_ms, 1, 17) / .9f;
-    if (shot < 1 && e < -.3f && in.weather == Weather::Clear)
-      c.line({250 + shot * 130, 40 + shot * 60}, {220 + shot * 130, 26 + shot * 60}, 2, kWhite,
-             alpha(std::sin(shot * kTau / 2) * look.stars));
+  for (size_t i = 0; i < scatter().stars.size(); ++i) {
+    const Star& s = scatter().stars[i];
+    if (f.star_alpha[i] > .02f) c.circle(s.x, s.y, s.r, kWhite, alpha(f.star_alpha[i]));
+  }
+  if (f.shot >= 0)
+    c.line({250 + f.shot * 130, 40 + f.shot * 60}, {220 + f.shot * 130, 26 + f.shot * 60}, 2, kWhite,
+           alpha(std::sin(f.shot * kTau / 2) * look.stars));
+
+  if (look.orb > 0 && f.day) {
+    for (const auto& leaf : f.leaf) c.polygon(leaf, 10, f.petal_color, alpha(look.orb));
+    c.circle(f.orb.x, f.orb.y, 36, f.orb_color, alpha(look.orb));
+  } else if (look.orb > 0) {
+    c.moon(f.orb.x, f.orb.y, 36, f.moon_phase, f.southern, f.orb_color, alpha(.1f * look.orb));
   }
 
-  if (look.orb > 0) {
-    if (day) {
-      const Point s = arc_point(in.sky.arc, 220);
-      const Rgb color = ::mix(rgb(0xffd34d), rgb(0xff9466), unit(1 - e * 1.8f));
-      const Rgb petal = ::mix(color, rgb(0xffb01f), .5f);
-      const float turn = cycle(in.anim_ms, .06f, kTau), beat = cycle(in.anim_ms, 1.4f, kTau);
-      for (int i = 0; i < 14; ++i) {
-        const float a = turn + i * kTau / 14, ca = std::cos(a), sa = std::sin(a);
-        const float tip = 56 + 2 * std::sin(beat + i);
-        Point leaf[10];
-        for (int k = 0; k < 10; ++k) {  // two curves from the base to the tip and back
-          const bool back = k >= 5;
-          const float t = back ? 1 - (k - 5) / 4.f : k / 4.f, side = back ? 7.f : -7.f;
-          const float px = side * (1 - t) * (1 - t) + side * 2 * t * (1 - t);
-          const float py = 39 * (1 - t) * (1 - t) + 49 * 2 * t * (1 - t) + tip * t * t;
-          leaf[k] = {s.x + px * ca + py * sa, s.y + px * sa - py * ca};
-        }
-        c.polygon(leaf, 10, petal, alpha(look.orb));
-      }
-      c.circle(s.x, s.y, 36, color, alpha(look.orb));
-    } else {
-      const Point m = arc_point(in.sky.arc, 215);
-      const float h = m.y / 330;
-      const Rgb behind = h < .58f ? ::mix(p.sky_top, p.sky_mid, h / .58f)
-                                  : ::mix(p.sky_mid, p.sky_low, unit((h - .58f) / .42f));
-      c.moon(m.x, m.y, 36, in.moon_phase, in.southern, ::mix(behind, rgb(0xfff3cf), look.orb),
-             alpha(.1f * look.orb));
-    }
-  }
-
-  const float light = unit((e + .25f) / .6f);
-  const Rgb cloud = ::mix(::mix(rgb(0x4d4b92), kWhite, light), look.cloud_tint, look.cloud_tint_amount);
   for (size_t i = 0; i < clouds_.size(); ++i) {
     if (look.cloud[i] <= 0) continue;
-    const Cloud& k = kClouds[i];
-    const CloudShape& shape = clouds_[i];
-    const float x = std::fmod(k.x + cycle(in.anim_ms, k.speed, 660) + 90, 660.f) - 90;
-    const int px = int(std::lround(x)) - shape.ox, py = int(k.y) - shape.oy;
-    c.mask(shape.shadow.data(), shape.w, shape.h, px, py, rgb(0x0a1432), alpha(look.cloud[i]));
-    c.mask(shape.body.data(), shape.w, shape.h, px, py, ::mix(cloud, p.sky_mid, i % 2 ? .22f : .04f),
-           alpha(look.cloud[i]));
+    const CloudShape& s = clouds_[i];
+    const int y = int(kClouds[i].y) - s.oy;
+    c.mask(s.shadow, f.cloud_x[i], y, rgb(0x0a1432), alpha(look.cloud[i]));
+    c.mask(s.body, f.cloud_x[i], y, f.cloud_color[i], alpha(look.cloud[i]));
   }
 
-  const float flash = cycle(in.anim_ms, 1, 7) / .28f;
-  if (look.storm > 0 && flash < 1) {
-    const Point bolt[] = {{352, 150}, {334, 200}, {352, 200}, {330, 262}};
-    for (int i = 0; i < 3; ++i) c.line(bolt[i], bolt[i + 1], 4, rgb(0xffe28a), alpha(look.storm));
-    c.clip_skyline(nullptr);
-    const float a = .42f * (1 - flash) * look.storm;
-    c.vertical_tint(0, kSize, rgb(0xe1e6ff), {{0.f, a}, {1.f, a}});
+  if (f.flash > 0) {
+    constexpr Point kBolt[] = {{352, 150}, {334, 200}, {352, 200}, {330, 262}};
+    for (int i = 0; i < 3; ++i) c.line(kBolt[i], kBolt[i + 1], 4, rgb(0xffe28a), alpha(look.storm));
+    c.clip_skyline(nullptr, 0);
+    c.vertical_tint(0, kSize, rgb(0xe1e6ff), {{0.f, .42f * f.flash}, {1.f, .42f * f.flash}});
   }
 
   if (look.fog > 0) {
-    c.clip_skyline(front_.data());
+    c.clip_skyline(front_.data(), front_top_);
     for (int i = 0; i < 5; ++i) {
-      const float x = std::fmod(i * 137 + cycle(in.anim_ms, 5.f + i * 2, 700), 700.f) - 200;
       const float y = 244.5f + i * 24;
-      c.line({x + 9, y}, {x + 201, y}, 17, kWhite, alpha(lerp(.13f, .34f, light) * look.fog));
+      c.line({f.fog_x[i] + 9, y}, {f.fog_x[i] + 201, y}, 17, kWhite, alpha(f.fog_alpha));
     }
   }
-  c.clip_skyline(nullptr);
+  c.clip_skyline(nullptr, 0);
 
   if (look.rain > 0)
-    for (const Drop& d : scatter().drops) {
-      const float fall = std::fmod(d.y + cycle(in.anim_ms, 430 * d.speed, 340), 340.f);
-      const float x = d.x - fall * .16f, y = 150 + fall;
-      c.line({x, y}, {x - 3, y + 17 * d.speed}, 2, rgb(0xcde6ff), alpha(.55f * look.rain));
+    for (size_t i = 0; i < kRain; ++i) {
+      const Point p = f.drop[i];
+      c.line(p, {p.x - 3, p.y + 17 * scatter().rain[i].speed}, 2, rgb(0xcde6ff), alpha(.55f * look.rain));
     }
-  if (look.snow > 0) {
-    const float sway = cycle(in.anim_ms, .8f, kTau);
-    for (size_t i = 0; i < scatter().drops.size(); ++i) {
-      const Drop& d = scatter().drops[i];
-      const float y = std::fmod(d.y + cycle(in.anim_ms, 36 * d.speed, 490), 490.f);
-      c.circle(std::fmod(d.x + std::sin(sway + float(i)) * 13 + 500, 500.f), y, 1.3f + d.speed * 2.1f,
-               kWhite, alpha(.92f * look.snow));
-    }
-  }
+  if (look.snow > 0)
+    for (size_t i = 0; i < scatter().flakes.size(); ++i)
+      c.circle(f.flake[i].x, f.flake[i].y, 1.3f + scatter().flakes[i].speed * 2.1f, kWhite,
+               alpha(.92f * look.snow));
 }

@@ -1,0 +1,5 @@
+menu "Weather station"
+  config SPEED_TEST_SECONDS
+    int "Seconds per scene in the speed test"
+    default 8
+endmenu

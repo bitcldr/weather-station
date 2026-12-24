@@ -49,6 +49,7 @@ TEST_CASE("shapes outside the canvas do not touch other memory") {
   Guarded g;
   std::vector<uint16_t> pic(64 * 64, 0xFFFF);
   std::vector<uint8_t> a(64 * 64, 255);
+  const Mask square(64, 64, a);
   std::vector<float> tops(480);
   for (float x : {-500.f, -20.f, 0.f, 240.f, 470.f, 980.f, 1e7f})
     for (float y : {-500.f, -20.f, 0.f, 240.f, 470.f, 980.f, -1e7f}) {
@@ -60,7 +61,7 @@ TEST_CASE("shapes outside the canvas do not touch other memory") {
       g.c.line({x - 30, y}, {x + 30, y + 50}, 7, kWhite);
       const int ix = int(std::clamp(x, -9999.f, 9999.f)), iy = int(std::clamp(y, -9999.f, 9999.f));
       g.c.sprite({pic.data(), a.data(), 64, 64}, ix, iy);
-      g.c.mask(a.data(), 64, 64, ix, iy, kWhite);
+      g.c.mask(square, ix, iy, kWhite);
       std::fill(tops.begin(), tops.end(), y);
       g.c.fill_below(tops.data(), kWhite, kWhite, 0, 10);
       g.c.vertical_gradient(iy, iy + 100, {{0.f, kWhite}, {1.f, kWhite}});
@@ -173,10 +174,10 @@ TEST_CASE("skyline protects the land") {
   std::vector<uint8_t> a(64 * 64, 255);
   std::vector<uint16_t> pic(64 * 64, 0xFFFF);
   Guarded g;
-  g.c.clip_skyline(sky.data());
+  g.c.clip_skyline(sky.data(), 250);
   g.c.circle(240, 250, 40, kWhite);
   g.c.line({100, 200}, {100, 300}, 5, kWhite);
-  g.c.mask(a.data(), 64, 64, 300, 220, kWhite);
+  g.c.mask(Mask(64, 64, a), 300, 220, kWhite);
   g.c.sprite({pic.data(), a.data(), 64, 64}, 400, 220);
   g.c.moon(50, 250, 36, 0.5, false, kWhite, 0);
   g.c.glow(240, 250, 20, 90, kWhite, 200);
@@ -185,7 +186,7 @@ TEST_CASE("skyline protects the land") {
   for (int x = 0; x < 480; ++x)
     for (int y = 250; y < 300; ++y) REQUIRE(g.at(x, y) == 0);
   CHECK(g.at(240, 249) == 0xFFFF);
-  g.c.clip_skyline(nullptr);
+  g.c.clip_skyline(nullptr, 0);
   g.c.circle(240, 250, 40, kWhite);
   CHECK(g.at(240, 260) == 0xFFFF);
 }
@@ -209,8 +210,33 @@ TEST_CASE("blending does not add a color tint") {
     std::vector<uint16_t> pic(64, to_565(below));
     const std::vector<uint8_t> solid(64, 255), part(64, uint8_t(a));
     g.c.sprite({pic.data(), solid.data(), 8, 8}, 0, 0);
-    g.c.mask(part.data(), 8, 8, 0, 0, above);
+    g.c.mask(Mask(8, 8, part), 0, 0, above);
     red += from_565(g.at(4, 4)).r - (below.r + (above.r - below.r) * ((a * 33) >> 8) / 32.0);
   }
   CHECK(std::fabs(red / n) < 1.5);
+}
+
+TEST_CASE("mask draws empty, soft and solid parts") {
+  std::vector<uint8_t> a;
+  for (int i = 0; i < 64; ++i) a.push_back(uint8_t(i % 8 < 2 ? 0 : i % 8 < 4 ? 128 : 255));
+  Guarded g(12, 12);
+  g.c.mask(Mask(8, 8, a), 2, 2, kWhite);
+  CHECK(g.at(3, 5) == 0);
+  CHECK(g.light(4, 5) == doctest::Approx(0.5).epsilon(0.05));
+  CHECK(g.at(7, 5) == 0xFFFF);
+  CHECK(g.at(9, 5) == 0xFFFF);
+  CHECK(g.at(10, 5) == 0);
+  Guarded cut(6, 6);
+  cut.c.mask(Mask(8, 8, a), -5, -3, kWhite, 128);
+  CHECK(cut.light(1, 1) == doctest::Approx(0.5).epsilon(0.05));
+  CHECK(cut.at(3, 1) == 0);
+}
+
+TEST_CASE("small circles and thin lines keep their weight") {
+  for (float r : {0.7f, 1.3f, 2.2f, 5.f}) {
+    CAPTURE(r);
+    Guarded g(40, 40);
+    g.c.circle(20.3f, 19.8f, r, kWhite);
+    CHECK(g.sum() == doctest::Approx(3.14159 * r * r).epsilon(r < 1 ? 0.35 : 0.12));
+  }
 }

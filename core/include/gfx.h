@@ -2,6 +2,7 @@
 #include <cstdint>
 #include <initializer_list>
 #include <utility>
+#include <vector>
 
 struct Rgb {
   uint8_t r, g, b;
@@ -22,13 +23,36 @@ struct Sprite {
   int w, h;
 };
 
+// A one-color shape. Knows its empty and solid parts, so that only the soft edge needs blending.
+class Mask {
+ public:
+  Mask() = default;
+  Mask(int w, int h, std::vector<uint8_t> alpha);
+  int width() const { return w_; }
+  int height() const { return h_; }
+
+ private:
+  friend class Canvas;
+  struct Run {
+    int16_t x, length;
+    bool solid;
+  };
+  int w_ = 0, h_ = 0;
+  std::vector<uint8_t> alpha_;
+  std::vector<Run> runs_;
+  std::vector<uint16_t> first_run_;  // per row, plus one end marker
+};
+
 // Anti-aliased drawing into RGB565 pixels in native byte order. No function allocates memory.
+// The pixels can be a strip of a larger picture: they hold the rows y0 to y0 + rows - 1, and all
+// coordinates stay those of the whole picture.
 class Canvas {
  public:
   static constexpr int kMaxWidth = 480;
   static constexpr int kMaxPolygon = 40;
 
-  Canvas(uint16_t* pixels, int w, int h) : px_(pixels), w_(w), h_(h) {}
+  Canvas(uint16_t* pixels, int w, int rows, int y0 = 0)
+      : px_(pixels), w_(w), y0_(y0), y1_(y0 + rows) {}
 
   void vertical_gradient(int y0, int y1, std::initializer_list<std::pair<float, Rgb>> stops);
   void vertical_tint(int y0, int y1, Rgb c, std::initializer_list<std::pair<float, float>> alpha);
@@ -38,21 +62,20 @@ class Canvas {
   void line(Point a, Point b, float width, Rgb c, uint8_t alpha = 255);
   void glow(float cx, float cy, float r0, float r1, Rgb c, uint8_t alpha);
   void sprite(const Sprite& s, int x, int y, uint8_t alpha = 255);
-  void mask(const uint8_t* a8, int w, int h, int x, int y, Rgb c, uint8_t alpha = 255);
+  void mask(const Mask& m, int x, int y, Rgb c, uint8_t alpha = 255);
   void moon(float cx, float cy, float r, double phase, bool mirrored, Rgb lit, uint8_t dark_alpha);
 
-  // While set, pixels at or below skyline[x] stay unchanged. Null removes the limit.
-  void clip_skyline(const int16_t* skyline);
-
-  int width() const { return w_; }
-  int height() const { return h_; }
+  // While set, pixels at or below skyline[x] stay unchanged. `highest` is the smallest value in
+  // the skyline. Null removes the limit.
+  void clip_skyline(const int16_t* skyline, int highest);
 
  private:
-  uint16_t* row(int y) { return px_ + y * w_; }
-  bool visible(int x, int y) const { return y < sky_min_ || y < skyline_[x]; }
+  uint16_t* row(int y) { return px_ + (y - y0_) * w_; }
+  // Colors the pixels x0 to x1 - 1 of one row evenly.
+  void span(int y, int x0, int x1, uint16_t color, int a32);
 
   uint16_t* px_;
-  int w_, h_;
+  int w_, y0_, y1_;
   const int16_t* skyline_ = nullptr;
   int sky_min_ = 1 << 30;
 };

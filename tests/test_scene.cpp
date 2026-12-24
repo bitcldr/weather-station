@@ -32,10 +32,16 @@ SceneInput input(Weather w, bool day, float arc, double phase = 0.4, uint32_t ms
   return {sky(day, arc), phase, false, w, w, 1.f, ms, &sample_hill()};
 }
 
-std::vector<uint16_t> draw(const SceneInput& in) {
+std::vector<uint16_t> draw_with(Scene& s, const SceneInput& in) {
   std::vector<uint16_t> px(480 * 480, 0x1234);
-  Scene(px.data()).render(in);
+  s.prepare(in);
+  s.draw(px.data(), 0, 480);
   return px;
+}
+
+std::vector<uint16_t> draw(const SceneInput& in) {
+  Scene s;
+  return draw_with(s, in);
 }
 
 int count_near(const std::vector<uint16_t>& px, Rgb want, int tolerance) {
@@ -107,15 +113,30 @@ TEST_CASE("sun and moon are behind the mountains when they rise and set") {
 }
 
 TEST_CASE("same input gives the same picture") {
-  std::vector<uint16_t> px(480 * 480);
-  Scene s(px.data());
+  Scene s;
   const SceneInput in = input(Weather::Snow, true, 0.3f);
-  s.render(in);
-  const auto first = px;
-  s.render(input(Weather::Storm, false, 0.8f));
-  CHECK(px != first);
-  s.render(in);
-  CHECK(px == first);
+  const auto first = draw_with(s, in);
+  CHECK(draw_with(s, input(Weather::Storm, false, 0.8f)) != first);
+  CHECK(draw_with(s, in) == first);
+}
+
+TEST_CASE("strips give the same picture as one piece") {
+  for (int w = 0; w < 6; ++w)
+    for (bool day : {true, false}) {
+      CAPTURE(w);
+      Scene s;
+      const SceneInput in = input(Weather(w), day, 0.4f, 0.4, 14100);  // lightning is on
+      const auto whole = draw_with(s, in);
+      std::vector<uint16_t> strips(480 * 480);
+      for (int y = 0; y < 480; y += 26) {
+        const int n = std::min(26, 480 - y);
+        std::vector<uint16_t> strip(size_t(480 * n) + 64, 0xBEEF);
+        s.draw(strip.data(), y, n);
+        CHECK(std::count(strip.end() - 64, strip.end(), 0xBEEF) == 64);
+        std::copy(strip.begin(), strip.end() - 64, strips.begin() + y * 480);
+      }
+      CHECK(strips == whole);
+    }
 }
 
 TEST_CASE("fade ends match the plain weather") {
@@ -131,25 +152,21 @@ TEST_CASE("fade ends match the plain weather") {
 }
 
 TEST_CASE("the backdrop follows time and forecast") {
-  std::vector<uint16_t> px(480 * 480);
-  Scene s(px.data());
-  s.render(input(Weather::Clear, true, 0.50f));
-  s.render(input(Weather::Clear, true, 0.95f));
-  CHECK(px == draw(input(Weather::Clear, true, 0.95f)));
+  Scene s;
+  draw_with(s, input(Weather::Clear, true, 0.50f));
+  CHECK(draw_with(s, input(Weather::Clear, true, 0.95f)) == draw(input(Weather::Clear, true, 0.95f)));
   const Hill flat = Hill::build(nullptr, 0);
   SceneInput in = input(Weather::Clear, true, 0.95f);
   in.hill = &flat;
-  s.render(in);
-  CHECK(px == draw(in));
+  CHECK(draw_with(s, in) == draw(in));
 }
 
 TEST_CASE("lightning is two soft flashes in 14 seconds") {
-  std::vector<uint16_t> px(480 * 480);
-  Scene s(px.data());
+  Scene s;
   std::vector<double> b;
   for (int i = 0; i < 14 * 30; ++i) {
-    s.render(input(Weather::Storm, false, 0.5f, 0.4, uint32_t(i * 1000 / 30)));
-    b.push_back(brightness(px));
+    b.push_back(brightness(
+        draw_with(s, input(Weather::Storm, false, 0.5f, 0.4, uint32_t(i * 1000 / 30)))));
   }
   auto sorted = b;
   std::nth_element(sorted.begin(), sorted.begin() + 210, sorted.end());
@@ -165,12 +182,9 @@ TEST_CASE("lightning is two soft flashes in 14 seconds") {
 
 TEST_CASE("still smooth after three weeks") {
   const uint32_t day21 = 21u * 86400 * 1000;
-  std::vector<uint16_t> px(480 * 480);
-  Scene s(px.data());
-  s.render(input(Weather::Rain, true, 0.5f, 0.4, day21));
-  const auto a = px;
-  s.render(input(Weather::Rain, true, 0.5f, 0.4, day21 + 33));
-  CHECK(px != a);
+  Scene s;
+  const auto a = draw_with(s, input(Weather::Rain, true, 0.5f, 0.4, day21));
+  CHECK(draw_with(s, input(Weather::Rain, true, 0.5f, 0.4, day21 + 33)) != a);
 }
 
 TEST_CASE("every icon draws something") {
@@ -208,5 +222,21 @@ TEST_CASE("golden pictures") {
   for (const Shot& s : shots) {
     CAPTURE(s.name);
     CHECK(golden_difference(s.name, draw(s.in).data()) < 1.5);
+  }
+}
+
+TEST_CASE("rain and snow fall over the whole screen") {
+  for (Weather w : {Weather::Rain, Weather::Storm, Weather::Snow}) {
+    CAPTURE(int(w));
+    Scene s;
+    int moved[4] = {};  // changed pixels in each quarter of the height, left of the clouds' path
+    std::vector<uint16_t> before = draw_with(s, input(w, true, 0.4f, 0.4, 1000));
+    for (int i = 1; i <= 10; ++i) {
+      const auto now = draw_with(s, input(w, true, 0.4f, 0.4, uint32_t(1000 + i * 90)));
+      for (int y = 0; y < 480; ++y)
+        for (int x = 0; x < 100; ++x) moved[y / 120] += now[size_t(y * 480 + x)] != before[size_t(y * 480 + x)];
+      before = now;
+    }
+    for (int quarter : moved) CHECK(quarter > 100);
   }
 }

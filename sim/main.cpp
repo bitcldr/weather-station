@@ -9,7 +9,7 @@
 #include <vector>
 
 #include "astro.h"
-#include "scene.h"
+#include "scene_view.h"
 
 namespace {
 
@@ -52,7 +52,9 @@ int on_event(void*, SDL_Event* e) {
   return 0;
 }
 
-void save_frame(const std::vector<uint16_t>& px) {
+void save_frame(const Scene& scene) {
+  std::vector<uint16_t> px(480 * 480);
+  scene.draw(px.data(), 0, 480);
   std::ofstream out("frame.ppm", std::ios::binary);
   out << "P6\n480 480\n255\n";
   for (uint16_t v : px) {
@@ -72,18 +74,8 @@ int main() {
   lv_sdl_mouse_create();
   SDL_AddEventWatch(on_event, nullptr);
 
-  std::vector<uint16_t> frame(480 * 480);
-  static lv_image_dsc_t picture{};
-  picture.header.magic = LV_IMAGE_HEADER_MAGIC;
-  picture.header.cf = LV_COLOR_FORMAT_RGB565;
-  picture.header.w = picture.header.h = 480;
-  picture.header.stride = 960;
-  picture.data_size = uint32_t(frame.size() * 2);
-  picture.data = reinterpret_cast<const uint8_t*>(frame.data());
-  lv_obj_t* image = lv_image_create(lv_screen_active());
-  lv_image_set_src(image, &picture);
-
-  Scene scene(frame.data());
+  Scene scene;
+  lv_obj_t* view = scene_view_create(lv_screen_active(), &scene);
   uint32_t last = SDL_GetTicks();
   while (!sim.quit) {
     const uint32_t now = SDL_GetTicks();
@@ -92,11 +84,11 @@ int main() {
     const Forecast forecast = sample_forecast(sim.utc);
     const Hill hill = Hill::build(&forecast, sim.utc);
     const float fade = std::min(float(now - sim.fade_start) / 2000, 1.f);
-    scene.render({astro::sky_state(sim.utc, kLat, kLon, 0), astro::moon_phase(sim.utc), false,
+    scene.prepare({astro::sky_state(sim.utc, kLat, kLon, 0), astro::moon_phase(sim.utc), false,
                   sim.weather, sim.previous, fade, now, &hill});
-    if (sim.save) save_frame(frame);
+    if (sim.save) save_frame(scene);
     sim.save = false;
-    lv_obj_invalidate(image);
+    lv_obj_invalidate(view);
     lv_timer_handler();
     SDL_Delay(8);
   }
