@@ -1,80 +1,65 @@
-// Speed test: shows each scene in turn and prints the frame rate.
+// Shows the home screen with a sample forecast and prints the frame rate.
 #include <esp_heap_caps.h>
 #include <esp_log.h>
 #include <esp_timer.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 
-#include <cstring>
-
 #include "display.h"
-#include "scene_view.h"
+#include "forecast.h"
+#include "ui.h"
 
 namespace {
 
 constexpr int kSecondsPerScene = CONFIG_SPEED_TEST_SECONDS;
+constexpr int64_t kMorning = 1782031200;  // 2026-06-21 08:40 UTC
 const char* const kNames[] = {"clear", "cloudy", "fog", "rain", "snow", "storm"};
-int current = 5;
-bool day = true;
-Scene* scene;
-Hill hill;
-lv_obj_t* view;
+
+Forecast forecast;
+AppState state{{"London", 51.5, -0.12, false, true, 80}, &forecast, true, Link::Online, false, 100};
+int64_t start = kMorning;
+Ui* ui;
+
+void fill_forecast(int64_t now, Weather w) {
+  constexpr float kTemps[] = {19, 20, 21, 22, 23.4f, 24, 25, 26, 26, 25, 24, 23, 22, 20, 19, 18};
+  forecast.fetched_at = now;
+  forecast.utc_offset_s = 3600;
+  forecast.hour_count = 48;
+  for (int i = 0; i < 48; ++i)
+    forecast.hours[i] = {now / 3600 * 3600 + (i - 3) * 3600LL, kTemps[i % 16], 12, 20, w};
+  forecast.current = {now, 23, 12, 20, w};
+}
 
 void draw(lv_timer_t*) {
-  const int64_t start = esp_timer_get_time();
-  const Weather w = Weather(current);
-  scene->prepare({{day ? 0.95f : -0.95f, 0.4f, day}, 0.4, false, w, w, 1.f, uint32_t(start / 1000), &hill});
-  lv_obj_invalidate(view);
-  device::frame_rendered(float(esp_timer_get_time() - start) / 1000);
+  const int64_t t = esp_timer_get_time();
+  ui->update(state, start + t / 1000000, uint32_t(t / 1000));
+  device::frame_rendered(float(esp_timer_get_time() - t) / 1000);
 }
 
 }  // namespace
 
-// Times the parts of one frame without LVGL, into fast internal memory.
-void benchmark() {
-  constexpr int kRows = 24;
-  auto* strip = static_cast<uint16_t*>(heap_caps_aligned_alloc(64, 480 * kRows * 2, MALLOC_CAP_INTERNAL));
-  auto* slow = static_cast<uint8_t*>(heap_caps_aligned_alloc(64, 480 * 480 * 2, MALLOC_CAP_SPIRAM));
-  const auto time = [](auto&& work) {
-    const int64_t t = esp_timer_get_time();
-    for (int i = 0; i < 5; ++i) work();
-    return float(esp_timer_get_time() - t) / 5000;
-  };
-  ESP_LOGI("speed", "copy one frame, external to internal: %.1f ms", time([&] {
-    for (int y = 0; y < 480; y += kRows) memcpy(strip, slow + y * 960, 960 * kRows);
-  }));
-  ESP_LOGI("speed", "swap bytes of one frame: %.1f ms", time([&] {
-    for (int y = 0; y < 480; y += kRows) lv_draw_sw_rgb565_swap(strip, 480 * kRows);
-  }));
-  for (int w = 0; w < 6; ++w) {
-    const Weather k = Weather(w);
-    scene->prepare({{-0.95f, 0.4f, false}, 0.4, false, k, k, 1.f, 9000, &hill});
-    ESP_LOGI("speed", "draw %-6s %.1f ms", kNames[w], time([&] {
-      for (int y = 0; y < 480; y += kRows) scene->draw(strip, y, kRows);
-    }));
-  }
-  heap_caps_free(strip);
-  heap_caps_free(slow);
-}
-
 extern "C" void app_main() {
-  scene = new Scene();
-  hill = Hill::build(nullptr, 0);
-  benchmark();
+  fill_forecast(start, Weather::Clear);
   device::display_start();
   device::display_brightness(60);
   {
     device::DisplayLock lock;
-    view = scene_view_create(lv_screen_active(), scene);
+    ui = new Ui(lv_screen_active());
     lv_timer_create(draw, 5, nullptr);  // as fast as possible
   }
-  for (;; current = (current + 1) % 6, day ^= current == 5) {
-    vTaskDelay(pdMS_TO_TICKS(1000));
+  for (int i = 0;; i = (i + 1) % 12) {
+    const bool night = i >= 6;
+    {
+      device::DisplayLock lock;
+      start = kMorning + (night ? 15 * 3600 : 0);
+      fill_forecast(start + esp_timer_get_time() / 1000000, Weather(i % 6));
+    }
+    vTaskDelay(pdMS_TO_TICKS(3000));  // let the fade finish
     device::frame_stats();
     vTaskDelay(pdMS_TO_TICKS(kSecondsPerScene * 1000));
     const device::FrameStats s = device::frame_stats();
-    ESP_LOGI("speed", "%-6s %-5s %5.1f fps  prepare %5.1f ms  refresh %5.1f ms  free psram %u  free ram %u",
-             kNames[current], day ? "day" : "night", s.fps, s.render_ms, s.flush_ms,
+    ESP_LOGI("speed", "%-6s %-5s %5.1f fps  update %5.1f ms  refresh %5.1f ms  free psram %u  free ram %u",
+             kNames[i % 6], night ? "night" : "day", s.fps, s.render_ms, s.flush_ms,
              unsigned(heap_caps_get_free_size(MALLOC_CAP_SPIRAM)),
              unsigned(heap_caps_get_free_size(MALLOC_CAP_INTERNAL)));
   }

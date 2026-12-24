@@ -28,3 +28,16 @@ The last cause was hidden. Each access to a C++ `static` local variable takes a 
 A loop did this thousands of times per frame. Do not call such a function inside a loop.
 
 The refresh now takes about 30 ms. Sending one frame to the panel at 40 MHz takes at least 23 ms of that.
+
+## With the home screen on top
+
+Measured on 2026-12-24 with the house, the text, and the weather icons, but without the network.
+
+| Scene | Day (fps) | Night (fps) |
+|-------|-----------|-------------|
+| Clear | 26.8 | 28.2 |
+| Cloudy | 26.0 | 27.4 |
+| Fog | 26.0 | 26.7 |
+| Rain | 26.7 | 25.2 |
+| Snow | 24.7 | 25.9 |
+| Storm | 24.2 | not measured |

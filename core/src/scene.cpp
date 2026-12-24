@@ -17,8 +17,8 @@ constexpr int kRain = 130;
 constexpr float kRainFall = 500;  // from above the top edge to below the bottom edge
 struct Pine { float x, h; };
 struct Cloud { float x, y, scale, speed; };
-constexpr Cloud kClouds[] = {{60, 215, .55f, 5}, {330, 232, .45f, 3.5f}, {300, 120, 1, 6},
-                             {420, 175, .85f, 8}, {190, 190, .8f, 7},     {380, 128, 1.1f, 5},
+constexpr Cloud kClouds[] = {{60, 215, .55f, 5}, {330, 232, .45f, 3.5f}, {300, 150, 1, 6},
+                             {420, 175, .85f, 8}, {190, 190, .8f, 7},     {380, 156, 1.1f, 5},
                              {90, 170, .9f, 9}};
 
 struct Scatter {  // the same random layout as the approved mockup
@@ -111,6 +111,7 @@ struct Scene::Frame {
   Rgb orb_color, petal_color, cloud_color[7];
   Point leaf[14][10];
   int cloud_x[7];
+  float cloud_fade[7];
   float star_alpha[70];
   float shot;  // 0..1 while a shooting star is visible, else -1
   float flash;  // strength of the lightning, 0 when dark
@@ -232,7 +233,7 @@ bool Scene::backdrop_is_old(const SceneInput& in) const {
   const auto moved = [](float a, float b, float limit) { return std::fabs(a - b) > limit; };
   return !drawn_once_ || in.sky.is_day != d.sky.is_day || moved(in.sky.height, d.sky.height, .002f) ||
          moved(in.sky.arc, d.sky.arc, .002f) || in.weather != d.weather ||
-         in.previous != d.previous || in.fade != d.fade ||
+         in.previous != d.previous || in.fade != d.fade || in.arc_shift != d.arc_shift ||
          moved(float(in.moon_phase), float(d.moon_phase), .002f) ||
          in.hill->differs(drawn_hill_, .25f);
 }
@@ -312,6 +313,7 @@ void Scene::prepare(const SceneInput& in) {
   const Look& look = f.look;
 
   f.orb = arc_point(in.sky.arc, f.day ? 220 : 215);
+  f.orb.x += in.arc_shift;
   if (f.day) {
     f.orb_color = ::mix(rgb(0xffd34d), rgb(0xff9466), unit(1 - e * 1.8f));
     f.petal_color = ::mix(f.orb_color, rgb(0xffb01f), .5f);
@@ -345,6 +347,8 @@ void Scene::prepare(const SceneInput& in) {
   for (size_t i = 0; i < clouds_.size(); ++i) {
     const float x = std::fmod(kClouds[i].x + cycle(ms, kClouds[i].speed, 660) + 90, 660.f) - 90;
     f.cloud_x[i] = int(std::lround(x)) - clouds_[i].ox;
+    const float left = x - 62 * kClouds[i].scale, top = kClouds[i].y - 52 * kClouds[i].scale;
+    f.cloud_fade[i] = top < in.text_bottom ? lerp(.22f, 1, unit((left - in.text_right) / 70)) : 1;
     f.cloud_color[i] = ::mix(cloud, p.sky_mid, i % 2 ? .22f : .04f);
   }
 
@@ -411,8 +415,8 @@ void Scene::draw(uint16_t* rows, int y0, int count) const {
     if (look.cloud[i] <= 0) continue;
     const CloudShape& s = clouds_[i];
     const int y = int(kClouds[i].y) - s.oy;
-    c.mask(s.shadow, f.cloud_x[i], y, rgb(0x0a1432), alpha(look.cloud[i]));
-    c.mask(s.body, f.cloud_x[i], y, f.cloud_color[i], alpha(look.cloud[i]));
+    c.mask(s.shadow, f.cloud_x[i], y, rgb(0x0a1432), alpha(look.cloud[i] * f.cloud_fade[i]));
+    c.mask(s.body, f.cloud_x[i], y, f.cloud_color[i], alpha(look.cloud[i] * f.cloud_fade[i]));
   }
 
   if (f.flash > 0) {

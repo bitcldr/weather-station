@@ -283,3 +283,33 @@ TEST_CASE("smoke rises from the chimney") {
     for (int x = 75; x < 115; ++x) changed += a[size_t(y * 480 + x)] != b[size_t(y * 480 + x)];
   CHECK(changed > 150);
 }
+
+TEST_CASE("white text stays readable when clouds pass behind it") {
+  Scene s;
+  for (Weather w : {Weather::Cloudy, Weather::Snow}) {
+    int worst_temperature = 0, worst_clock = 0;
+    for (uint32_t t = 0; t < 400; t += 4) {
+      SceneInput in = input(w, true, 0.5f, 0.4, t * 1000);
+      in.text_right = 210;
+      in.text_bottom = 180;
+      s.prepare(in);
+      std::vector<uint16_t> px(480 * 190);
+      s.draw(px.data(), 0, 190);
+      const auto bright = [&](int x0, int y0, int x1, int y1) {
+        int n = 0;
+        for (int y = y0; y < y1; ++y)
+          for (int x = x0; x < x1; ++x) {
+            const Rgb c = from_565(px[size_t(y * 480 + x)]);
+            n += std::min(c.r, c.b) > 200;  // near white, not blue sky or yellow sun
+          }
+        return n;
+      };
+      worst_temperature = std::max(worst_temperature, bright(30, 40, 210, 180));
+      worst_clock = std::max(worst_clock, bright(320, 36, 456, 94));
+    }
+    const bool snow = w == Weather::Snow;
+    CAPTURE(snow);
+    CHECK(worst_temperature < (snow ? 600 : 20));  // snowflakes are small and move on
+    CHECK(worst_clock < (snow ? 250 : 20));
+  }
+}

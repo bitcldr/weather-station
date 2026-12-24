@@ -20,6 +20,14 @@ double golden_difference(const std::string& name, const uint16_t* frame) {
       }
       for (int v : s) now.push_back(uint8_t(v / 4));
     }
+  if (const char* folder = std::getenv("FULL_SIZE_DIR")) {  // for people to look at
+    std::ofstream out(std::string(folder) + "/" + name + ".ppm", std::ios::binary);
+    out << "P6\n480 480\n255\n";
+    for (int i = 0; i < 480 * 480; ++i) {
+      const Rgb c = from_565(frame[i]);
+      out.put(char(c.r)).put(char(c.g)).put(char(c.b));
+    }
+  }
   const std::string path = std::string(TEST_DIR "/golden/") + name + ".ppm";
   const std::string head = "P6\n240 240\n255\n";
   if (std::getenv("UPDATE_GOLDEN")) {

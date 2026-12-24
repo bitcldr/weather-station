@@ -17,6 +17,8 @@ struct SceneInput {
   float fade;  // 0 shows `previous`, 1 shows `weather`
   uint32_t anim_ms;
   const Hill* hill;
+  float arc_shift = 0;  // moves the sun and moon right, away from a long temperature
+  int text_right = 0, text_bottom = 0;  // clouds turn faint in the corner behind white text
 };
 
 struct ScenePalette {
