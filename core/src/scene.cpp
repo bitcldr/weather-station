@@ -41,6 +41,8 @@ struct Scatter {  // the same random layout as the approved mockup
     }
   }
 };
+// Fetch this once per function, never inside a loop. On the ESP32 every access to a static local
+// takes a lock, and that alone once cost 15 ms per frame.
 const Scatter& scatter() {
   static const Scatter s;
   return s;
@@ -176,6 +178,38 @@ Scene::CloudShape Scene::make_cloud(float s) {
   return c;
 }
 
+// Radii 0.7 to 3.9 in steps of 0.4, each at four half-pixel positions, because slow snow would
+// jump visibly in whole pixels. Rain is too fast for that, so it has only four lengths.
+constexpr int kDotSize = 12, kDropW = 12, kDropH = 28, kRadii = 9, kLengths = 4;
+constexpr float kMinRadius = .7f, kRadiusStep = .4f, kMinSpeed = .6f, kSpeedRange = .6f;
+
+void Scene::make_stamps() {
+  std::array<uint16_t, kDropW * kDropH> px;
+  const auto stamp = [&px](int w, int h, auto draw) {
+    px.fill(0);
+    Canvas c(px.data(), w, h);
+    draw(c);
+    std::vector<uint8_t> a(size_t(w * h));
+    for (size_t i = 0; i < a.size(); ++i) a[i] = from_565(px[i]).g;
+    return Mask(w, h, std::move(a));
+  };
+  for (int i = 0; i < kRadii * 4; ++i)
+    dots_.push_back(stamp(kDotSize, kDotSize, [i](Canvas& c) {
+      c.circle(5 + (i & 1) * .5f, 5 + (i >> 1 & 1) * .5f, kMinRadius + (i >> 2) * kRadiusStep, kWhite);
+    }));
+  for (int i = 0; i < kLengths; ++i)
+    drops_.push_back(stamp(kDropW, kDropH, [i](Canvas& c) {
+      const float speed = kMinSpeed + (i + .5f) * kSpeedRange / kLengths;
+      c.line({7, 3}, {4, 3 + 17 * speed}, 2, kWhite);
+    }));
+}
+
+void Scene::dot(Canvas& c, Point p, float radius, uint8_t alpha) const {
+  const int size = std::clamp(int((radius - kMinRadius) * (1 / kRadiusStep) + .5f), 0, kRadii - 1);
+  const int x2 = int(p.x * 2 + 100.5f) - 100, y2 = int(p.y * 2 + 100.5f) - 100;  // half pixels
+  c.mask(dots_[size_t(size << 2 | (y2 & 1) << 1 | (x2 & 1))], (x2 >> 1) - 5, (y2 >> 1) - 5, kWhite, alpha);
+}
+
 Scene::~Scene() = default;
 Scene::Scene()
     : f_(std::make_unique<Frame>()),
@@ -183,6 +217,7 @@ Scene::Scene()
       skyline_(kSize),
       front_(kSize) {
   for (size_t i = 0; i < clouds_.size(); ++i) clouds_[i] = make_cloud(kClouds[i].scale);
+  make_stamps();
 }
 
 bool Scene::backdrop_is_old(const SceneInput& in) const {
@@ -196,6 +231,7 @@ bool Scene::backdrop_is_old(const SceneInput& in) const {
 }
 
 void Scene::draw_backdrop(const SceneInput& in) {
+  const Scatter& field = scatter();
   const ScenePalette& p = f_->palette;
   const Look& look = f_->look;
   const Point orb = f_->orb;
@@ -219,7 +255,7 @@ void Scene::draw_backdrop(const SceneInput& in) {
   top = y;
   hill(forest_hill, p.hill[1], p.hill[2], 300);
   const Rgb pine = ::mix(p.hill[1], p.hill[2], .7f);
-  for (const Pine& t : scatter().pines) {
+  for (const Pine& t : field.pines) {
     const float base = forest_hill(t.x) + 2;
     const Point tri[] = {{t.x - t.h * .3f, base}, {t.x, base - t.h}, {t.x + t.h * .3f, base}};
     c.polygon(tri, 3, pine);
@@ -239,6 +275,7 @@ void Scene::draw_backdrop(const SceneInput& in) {
 }
 
 void Scene::prepare(const SceneInput& in) {
+  const Scatter& field = scatter();
   Frame& f = *f_;
   const float e = in.sky.height, night_light = unit(-e * 3), light = unit((e + .25f) / .6f);
   const uint32_t ms = in.anim_ms;
@@ -274,9 +311,9 @@ void Scene::prepare(const SceneInput& in) {
   }
 
   const float twinkle = cycle(ms, 1.3f, kTau);
-  for (size_t i = 0; i < scatter().stars.size(); ++i)
+  for (size_t i = 0; i < field.stars.size(); ++i)
     f.star_alpha[i] =
-        night_light * look.stars * (.55f + .45f * std::sin(twinkle + scatter().stars[i].phase));
+        night_light * look.stars * (.55f + .45f * std::sin(twinkle + field.stars[i].phase));
   f.shot = cycle(ms, 1, 17) / .9f;
   if (f.shot >= 1 || e > -.3f || in.weather != Weather::Clear) f.shot = -1;
 
@@ -294,13 +331,13 @@ void Scene::prepare(const SceneInput& in) {
   const float sway = cycle(ms, .8f, kTau);
   if (look.rain > 0)
     for (size_t i = 0; i < kRain; ++i) {
-      const Drop& d = scatter().rain[i];
+      const Drop& d = field.rain[i];
       const float fall = std::fmod(d.y + cycle(ms, 430 * d.speed, kRainFall), kRainFall);
       f.drop[i] = {d.x - fall * .16f, fall - 20};
     }
   if (look.snow > 0)
-    for (size_t i = 0; i < scatter().flakes.size(); ++i) {
-      const Drop& d = scatter().flakes[i];
+    for (size_t i = 0; i < field.flakes.size(); ++i) {
+      const Drop& d = field.flakes[i];
       f.flake[i] = {std::fmod(d.x + std::sin(sway + float(i)) * 13 + 500, 500.f),
                     std::fmod(d.y + cycle(ms, 36 * d.speed, 490), 490.f)};
     }
@@ -314,15 +351,16 @@ void Scene::prepare(const SceneInput& in) {
 }
 
 void Scene::draw(uint16_t* rows, int y0, int count) const {
+  const Scatter& field = scatter();
   const Frame& f = *f_;
   const Look& look = f.look;
   std::memcpy(rows, &backdrop_[size_t(y0 * kSize)], size_t(count * kSize) * sizeof(uint16_t));
   Canvas c(rows, kSize, count, y0);
   c.clip_skyline(skyline_.data(), skyline_top_);
 
-  for (size_t i = 0; i < scatter().stars.size(); ++i) {
-    const Star& s = scatter().stars[i];
-    if (f.star_alpha[i] > .02f) c.circle(s.x, s.y, s.r, kWhite, alpha(f.star_alpha[i]));
+  for (size_t i = 0; i < field.stars.size(); ++i) {
+    const Star& s = field.stars[i];
+    if (f.star_alpha[i] > .02f) dot(c, {s.x, s.y}, s.r, alpha(f.star_alpha[i]));
   }
   if (f.shot >= 0)
     c.line({250 + f.shot * 130, 40 + f.shot * 60}, {220 + f.shot * 130, 26 + f.shot * 60}, 2, kWhite,
@@ -361,11 +399,11 @@ void Scene::draw(uint16_t* rows, int y0, int count) const {
 
   if (look.rain > 0)
     for (size_t i = 0; i < kRain; ++i) {
-      const Point p = f.drop[i];
-      c.line(p, {p.x - 3, p.y + 17 * scatter().rain[i].speed}, 2, rgb(0xcde6ff), alpha(.55f * look.rain));
+      const int length = int((field.rain[i].speed - kMinSpeed) * (kLengths / kSpeedRange));
+      c.mask(drops_[size_t(std::clamp(length, 0, kLengths - 1))], int(f.drop[i].x) - 7,
+             int(f.drop[i].y + 20) - 23, rgb(0xcde6ff), alpha(.55f * look.rain));
     }
   if (look.snow > 0)
-    for (size_t i = 0; i < scatter().flakes.size(); ++i)
-      c.circle(f.flake[i].x, f.flake[i].y, 1.3f + scatter().flakes[i].speed * 2.1f, kWhite,
-               alpha(.92f * look.snow));
+    for (size_t i = 0; i < field.flakes.size(); ++i)
+      dot(c, f.flake[i], 1.3f + field.flakes[i].speed * 2.1f, alpha(.92f * look.snow));
 }

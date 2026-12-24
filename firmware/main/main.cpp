@@ -15,6 +15,7 @@ namespace {
 constexpr int kSecondsPerScene = CONFIG_SPEED_TEST_SECONDS;
 const char* const kNames[] = {"clear", "cloudy", "fog", "rain", "snow", "storm"};
 int current = 5;
+bool day = true;
 Scene* scene;
 Hill hill;
 lv_obj_t* view;
@@ -22,7 +23,7 @@ lv_obj_t* view;
 void draw(lv_timer_t*) {
   const int64_t start = esp_timer_get_time();
   const Weather w = Weather(current);
-  scene->prepare({{-0.95f, 0.4f, false}, 0.4, false, w, w, 1.f, uint32_t(start / 1000), &hill});
+  scene->prepare({{day ? 0.95f : -0.95f, 0.4f, day}, 0.4, false, w, w, 1.f, uint32_t(start / 1000), &hill});
   lv_obj_invalidate(view);
   device::frame_rendered(float(esp_timer_get_time() - start) / 1000);
 }
@@ -67,13 +68,13 @@ extern "C" void app_main() {
     view = scene_view_create(lv_screen_active(), scene);
     lv_timer_create(draw, 5, nullptr);  // as fast as possible
   }
-  for (;; current = (current + 1) % 6) {
+  for (;; current = (current + 1) % 6, day ^= current == 5) {
     vTaskDelay(pdMS_TO_TICKS(1000));
     device::frame_stats();
     vTaskDelay(pdMS_TO_TICKS(kSecondsPerScene * 1000));
     const device::FrameStats s = device::frame_stats();
-    ESP_LOGI("speed", "%-6s %5.1f fps  prepare %5.1f ms  refresh %5.1f ms  free psram %u  free ram %u",
-             kNames[current], s.fps, s.render_ms, s.flush_ms,
+    ESP_LOGI("speed", "%-6s %-5s %5.1f fps  prepare %5.1f ms  refresh %5.1f ms  free psram %u  free ram %u",
+             kNames[current], day ? "day" : "night", s.fps, s.render_ms, s.flush_ms,
              unsigned(heap_caps_get_free_size(MALLOC_CAP_SPIRAM)),
              unsigned(heap_caps_get_free_size(MALLOC_CAP_INTERNAL)));
   }

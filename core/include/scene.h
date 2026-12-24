@@ -45,6 +45,8 @@ class Scene {
   };
   static Look look_of(Weather w, bool day);
   static CloudShape make_cloud(float scale);
+  void make_stamps();
+  void dot(Canvas& c, Point p, float radius, uint8_t alpha) const;
   bool backdrop_is_old(const SceneInput& in) const;
   void draw_backdrop(const SceneInput& in);
 
@@ -53,6 +55,7 @@ class Scene {
   std::vector<int16_t> skyline_, front_;
   int skyline_top_ = 0, front_top_ = 0;
   std::array<CloudShape, 7> clouds_;
+  std::vector<Mask> dots_, drops_;  // stars, snowflakes and raindrops, drawn once and then stamped
   SceneInput drawn_{};
   Hill drawn_hill_{};
   bool drawn_once_ = false;
