@@ -5,6 +5,7 @@
 #include <nvs.h>
 #include <unity.h>
 
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <memory>
@@ -12,6 +13,7 @@
 
 #include "bsp/esp-bsp.h"
 #include "clock_chip.h"
+#include "motion.h"
 #include "power.h"
 #include "storage.h"
 
@@ -154,6 +156,17 @@ void stopped_clock_gives_nothing() {
   TEST_ASSERT_FALSE(device::rtc_read().has_value());
 }
 
+void gravity_is_one_g() {
+  device::gravity_read();  // starts the sensor
+  for (int i = 0; i < 5; ++i) {
+    vTaskDelay(pdMS_TO_TICKS(100));
+    const auto g = device::gravity_read();
+    TEST_ASSERT_TRUE(g.has_value());
+    printf("gravity %.2f %.2f %.2f\n", g->x, g->y, g->z);
+    if (i > 0) TEST_ASSERT_FLOAT_WITHIN(.1f, 1, std::sqrt(g->x * g->x + g->y * g->y + g->z * g->z));
+  }
+}
+
 void power_is_plausible() {
   const device::Power p = device::power_read();
   printf("on battery %d, %d percent\n", p.on_battery, p.pct);
@@ -174,6 +187,7 @@ extern "C" void app_main() {
   RUN_TEST(clock_keeps_time);
   RUN_TEST(clock_leaves_12_hour_mode);
   RUN_TEST(stopped_clock_gives_nothing);
+  RUN_TEST(gravity_is_one_g);
   RUN_TEST(power_is_plausible);
   UNITY_END();
   device::clear_settings();

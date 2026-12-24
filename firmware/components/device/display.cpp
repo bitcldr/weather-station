@@ -15,6 +15,8 @@ namespace {
 constexpr int kStripRows = 24;  // even, because the panel accepts only even row pairs
 
 std::atomic<uint32_t> frames{0}, render_us{0}, flush_us{0};
+esp_lcd_panel_handle_t panel;
+esp_lcd_touch_handle_t touch_panel;
 int64_t refresh_start = 0, stats_start = 0;
 
 void even_rows(lv_event_t* e) {
@@ -45,7 +47,6 @@ lv_display_t* display_start() {
   adapter.task_stack_size = 16 * 1024;
   ESP_ERROR_CHECK(esp_lv_adapter_init(&adapter));
 
-  esp_lcd_panel_handle_t panel;
   esp_lcd_panel_io_handle_t io;
   bsp_display_config_t panel_config = {};
   panel_config.max_transfer_sz = BSP_LCD_H_RES * kStripRows * 2;
@@ -68,7 +69,6 @@ lv_display_t* display_start() {
   bsp_display_cfg_t touch = {};
   touch.touch_flags.swap_xy = 1;
   touch.touch_flags.mirror_y = 1;
-  esp_lcd_touch_handle_t touch_panel;
   ESP_ERROR_CHECK(bsp_touch_new(&touch, &touch_panel));
   const esp_lv_adapter_touch_config_t touch_config = ESP_LV_ADAPTER_TOUCH_DEFAULT_CONFIG(d, touch_panel);
   esp_lv_adapter_register_touch(&touch_config);
@@ -80,6 +80,21 @@ lv_display_t* display_start() {
   ESP_ERROR_CHECK(esp_lv_adapter_start());
   stats_start = esp_timer_get_time();
   return d;
+}
+
+void display_turn(int quarters) {
+  // The panel turns the picture while it stores it, so this costs no time per frame. The touch
+  // panel has the same axes as the panel's memory and needs the same values.
+  struct Axes {
+    bool swap, mirror_x, mirror_y;
+  };
+  constexpr Axes kAxes[] = {{true, false, true}, {false, true, true}, {true, true, false}, {false, false, false}};
+  const Axes& a = kAxes[quarters & 3];
+  ESP_ERROR_CHECK_WITHOUT_ABORT(esp_lcd_panel_swap_xy(panel, a.swap));
+  ESP_ERROR_CHECK_WITHOUT_ABORT(esp_lcd_panel_mirror(panel, a.mirror_x, a.mirror_y));
+  esp_lcd_touch_set_swap_xy(touch_panel, a.swap);
+  esp_lcd_touch_set_mirror_x(touch_panel, a.mirror_x);
+  esp_lcd_touch_set_mirror_y(touch_panel, a.mirror_y);
 }
 
 void display_brightness(int percent) { bsp_display_brightness_set(percent); }

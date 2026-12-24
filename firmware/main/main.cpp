@@ -8,8 +8,10 @@
 
 #include "display.h"
 #include "forecast.h"
+#include "motion.h"
 #include "policy.h"
 #include "power.h"
+#include "turn.h"
 #include "ui.h"
 
 namespace {
@@ -49,10 +51,27 @@ void draw(lv_timer_t*) {
   }
   const int64_t utc = start + t / 1000000;
   ui->update(state, utc, uint32_t(t / 1000));
+  // The screen stays dark for the one frame in which half of the picture is still turned the old way.
+  static Turn turn;
+  static int turned = 0;
+  static int64_t next_turn = 0;
+  bool dark = false;
+  if (t >= next_turn) {
+    next_turn = t + 100000;
+    const auto g = device::gravity_read();
+    const int quarters = g ? turn.update(g->x, g->y, g->z, uint32_t(t / 1000)) : turned;
+    // A finger on the screen would jump to another place, so the turn waits for it.
+    if (quarters != turned && ui->ms_since_touch() > 300) {
+      turned = quarters;
+      dark = true;
+      ESP_LOGI("turn", "%d quarter turns, gravity %.2f %.2f %.2f", turned, g->x, g->y, g->z);
+    }
+  }
   static int shown = -1;
   const int minute = int((utc + forecast.utc_offset_s) % 86400 / 60);
-  if (const int now = brightness_now(minute, ui->ms_since_touch(), state.settings.brightness); now != shown)
-    device::display_brightness(shown = now);
+  const int now = dark ? 0 : brightness_now(minute, ui->ms_since_touch(), state.settings.brightness);
+  if (now != shown) device::display_brightness(shown = now);
+  if (dark) device::display_turn(turned);
   device::frame_rendered(float(esp_timer_get_time() - t) / 1000);
 }
 
