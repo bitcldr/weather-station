@@ -53,7 +53,7 @@ TEST_CASE("real reply") {
   CHECK(f.day_count == 7);
   CHECK(f.fetched_at == 1798089400);
   CHECK(f.current.temp_c == doctest::Approx(11.0));
-  CHECK(f.current.weather == Weather::Cloudy);
+  CHECK(f.current.weather == Weather::Overcast);
   CHECK(f.days[0].hi_c == doctest::Approx(13.2));
   CHECK(f.days[0].weather == Weather::Rain);
 }
@@ -81,7 +81,8 @@ TEST_CASE("weather codes") {
     }
   };
   all({0, 1}, Weather::Clear);
-  all({2, 3, 42, -5, 1000}, Weather::Cloudy);
+  all({2, 42, -5, 1000}, Weather::Cloudy);
+  all({3}, Weather::Overcast);
   all({45, 48}, Weather::Fog);
   all({51, 61, 67, 80, 82}, Weather::Rain);
   all({71, 77, 85, 86}, Weather::Snow);
@@ -125,7 +126,7 @@ TEST_CASE("values between hours") {
   REQUIRE(h);
   CHECK(h->temp_c == doctest::Approx(3.5));
   CHECK(h->wind_kmh == doctest::Approx(7));
-  CHECK(h->weather == Weather::Cloudy);
+  CHECK(h->weather == Weather::Overcast);
   REQUIRE(forecast_at(f, kStart));
   CHECK(forecast_at(f, kStart)->temp_c == doctest::Approx(0));
 }

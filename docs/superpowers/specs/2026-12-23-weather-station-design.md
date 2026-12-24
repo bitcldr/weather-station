@@ -88,7 +88,8 @@ The hill uses a temperature range of at least 6 °C (call). Without this limit, 
 | Scene | Forecast codes (WMO) | Motion |
 |-------|----------------------|--------|
 | Clear | 0, 1 | Turning sun rays, or stars and a rare shooting star |
-| Cloudy | 2, 3 | More clouds, slow drift |
+| Cloudy | 2 | More clouds, slow drift |
+| Overcast | 3 | Gray sky full of clouds, hidden sun and moon |
 | Fog | 45, 48 | Pale bands that move sideways |
 | Rain | 51 to 67, 80 to 82 | Rain, hidden sun and moon |
 | Snow | 71 to 77, 85, 86 | Snowflakes, white roof and hills |

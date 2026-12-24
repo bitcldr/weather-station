@@ -20,6 +20,7 @@ float grayness(Weather w) {
   switch (w) {
     case Weather::Clear: return 0;
     case Weather::Cloudy: return 0.42f;
+    case Weather::Overcast: return 0.60f;
     case Weather::Fog: return 0.55f;
     case Weather::Rain: return 0.68f;
     case Weather::Snow: return 0.40f;

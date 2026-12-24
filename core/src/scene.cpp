@@ -133,6 +133,7 @@ Scene::Look Scene::look_of(Weather w, bool day) {
   switch (w) {
     case Weather::Clear: l.stars = 1; l.orb = 1; clouds = 2; break;
     case Weather::Cloudy: l.stars = .55f; l.orb = .95f; clouds = 5; break;
+    case Weather::Overcast: l.cloud_tint_amount = .3f; clouds = 7; break;
     case Weather::Fog: l.stars = .2f; l.orb = .5f; l.fog = 1; l.mist = .75f; clouds = 3; break;
     case Weather::Rain: l.stars = .06f; l.rain = 1; l.cloud_tint_amount = .55f; clouds = 6; break;
     case Weather::Snow: l.stars = .25f; l.orb = .55f; l.snow = 1; clouds = 5; break;

@@ -76,7 +76,7 @@ Tested on 2026-12-24 on the board.
 
 | Test | Result |
 |------|--------|
-| Automatic tests on the Mac | 117 of 117 pass |
+| Automatic tests on the Mac | 119 of 119 pass |
 | Hardware tests on the board | 10 of 10 pass |
 | Speed in the storm scene by day, setup network open | 23.7 fps. The minimum is 20 |
 | Wrong Wi-Fi password | The setup asks again |

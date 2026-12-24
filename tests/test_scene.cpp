@@ -74,7 +74,7 @@ TEST_CASE("palette keys") {
 }
 
 TEST_CASE("palette changes without jumps") {
-  for (int w = 0; w < 6; ++w) {
+  for (int w = 0; w < kWeatherCount; ++w) {
     ScenePalette a = scene_palette(-1, Weather(w));
     for (int i = -99; i <= 100; ++i) {
       ScenePalette b = scene_palette(float(i) / 100, Weather(w));
@@ -96,6 +96,21 @@ TEST_CASE("the sun shows in clear weather and hides in rain") {
   CHECK(count_near(draw(input(Weather::Clear, true, 0.5f)), rgb(0xffd34d), 20) > 2500);
   CHECK(count_near(draw(input(Weather::Rain, true, 0.5f)), rgb(0xffd34d), 20) == 0);
   CHECK(count_near(draw(input(Weather::Storm, true, 0.5f)), rgb(0xffd34d), 20) == 0);
+}
+
+TEST_CASE("an overcast sky hides the sun, the moon and the stars") {
+  CHECK(count_near(draw(input(Weather::Cloudy, true, 0.5f)), rgb(0xffd34d), 40) > 1000);
+  CHECK(count_near(draw(input(Weather::Overcast, true, 0.5f)), rgb(0xffd34d), 40) == 0);
+  // Without a moon and stars, the phase and the twinkling change nothing.
+  CHECK(draw(input(Weather::Overcast, false, 0.5f, 0.5)) == draw(input(Weather::Overcast, false, 0.5f, 0.05)));
+  CHECK(count_near(draw(input(Weather::Overcast, false, 0.5f, 0.5)), rgb(0xfff3cf), 40) <
+        count_near(draw(input(Weather::Cloudy, false, 0.5f, 0.5)), rgb(0xfff3cf), 40) / 4);
+}
+
+TEST_CASE("an overcast day is darker than a cloudy day and brighter than rain") {
+  const double overcast = brightness(draw(input(Weather::Overcast, true, 0.5f)));
+  CHECK(overcast < brightness(draw(input(Weather::Cloudy, true, 0.5f))));
+  CHECK(overcast > brightness(draw(input(Weather::Rain, true, 0.5f))));
 }
 
 TEST_CASE("the moon shows its phase") {
@@ -121,7 +136,7 @@ TEST_CASE("same input gives the same picture") {
 }
 
 TEST_CASE("strips give the same picture as one piece") {
-  for (int w = 0; w < 6; ++w)
+  for (int w = 0; w < kWeatherCount; ++w)
     for (bool day : {true, false}) {
       CAPTURE(w);
       Scene s;
@@ -188,7 +203,7 @@ TEST_CASE("still smooth after three weeks") {
 }
 
 TEST_CASE("every icon draws something") {
-  for (int w = 0; w < 6; ++w)
+  for (int w = 0; w < kWeatherCount; ++w)
     for (bool day : {true, false}) {
       std::vector<uint16_t> px(60 * 60, 0x0010);
       Canvas c(px.data(), 60, 60);
@@ -212,6 +227,8 @@ TEST_CASE("golden pictures") {
       {"clear_night_full", input(Weather::Clear, false, 0.7f, 0.5)},
       {"cloudy_day", input(Weather::Cloudy, true, 0.4f)},
       {"cloudy_night", input(Weather::Cloudy, false, 0.4f)},
+      {"overcast_day", input(Weather::Overcast, true, 0.4f)},
+      {"overcast_night", input(Weather::Overcast, false, 0.4f)},
       {"fog_day", input(Weather::Fog, true, 0.4f)},
       {"fog_night", input(Weather::Fog, false, 0.4f)},
       {"rain_day", input(Weather::Rain, true, 0.4f)},
@@ -263,7 +280,7 @@ TEST_CASE("the house looks right by day, by night and in snow") {
 }
 
 TEST_CASE("clouds and fog pass behind the house") {
-  for (Weather w : {Weather::Cloudy, Weather::Fog}) {
+  for (Weather w : {Weather::Cloudy, Weather::Overcast, Weather::Fog}) {
     const auto roof_pixel = [&](uint32_t ms) {
       const auto px = draw(input(w, true, 0.5f, 0.4, ms));
       return px[size_t((int(sample_hill().y(66)) - 45) * 480 + 70)];
@@ -286,7 +303,7 @@ TEST_CASE("smoke rises from the chimney") {
 
 TEST_CASE("white text stays readable when clouds pass behind it") {
   Scene s;
-  for (Weather w : {Weather::Cloudy, Weather::Snow}) {
+  for (Weather w : {Weather::Cloudy, Weather::Overcast, Weather::Snow}) {
     int worst_temperature = 0, worst_clock = 0;
     for (uint32_t t = 0; t < 400; t += 4) {
       SceneInput in = input(w, true, 0.5f, 0.4, t * 1000);
@@ -316,7 +333,7 @@ TEST_CASE("white text stays readable when clouds pass behind it") {
 
 // The dark layer behind the details costs too much on the board, so the scene itself turns dark.
 TEST_CASE("a shaded scene looks like a scene behind a dark layer") {
-  for (int w = 0; w < 6; ++w)
+  for (int w = 0; w < kWeatherCount; ++w)
     for (bool day : {true, false}) {
       CAPTURE(w);
       CAPTURE(day);

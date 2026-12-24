@@ -38,6 +38,7 @@ bool request() {
   }
   static Forecast f;  // too large for the stack
   if (!parse_forecast(http_get(url), time(nullptr), f)) return false;
+  ESP_LOGI(kTag, "weather now: %d", int(f.current.weather));
   const std::lock_guard lock(guard);
   if (asked == place) report(f);  // not the weather of the old place
   return true;

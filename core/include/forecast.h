@@ -5,7 +5,9 @@
 #include <string>
 #include <string_view>
 
-enum class Weather : uint8_t { Clear, Cloudy, Fog, Rain, Snow, Storm };
+// The device stores these numbers in flash, so new values go at the end.
+enum class Weather : uint8_t { Clear, Cloudy, Fog, Rain, Snow, Storm, Overcast };
+constexpr int kWeatherCount = 7;
 
 struct Hour {
   int64_t t;
