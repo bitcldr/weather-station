@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Weather station setup</title>
+<style>
+:root { color-scheme: dark; --sun: #ffc53d; --quiet: #b9c6e4; }
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; padding: 28px 20px 48px; color: #fff;
+  font: 17px/1.45 system-ui, sans-serif; background: linear-gradient(#0c183a, #24407c 70%, #2f6b5b) fixed; }
+main { max-width: 440px; margin: auto; }
+h1 { font-size: 28px; line-height: 1.2; margin: 0 0 6px; }
+p { margin: 0 0 20px; color: var(--quiet); }
+section[hidden], [hidden] { display: none; }
+label { display: block; margin: 18px 0 6px; font-weight: 600; }
+input[type=text], input[type=password], input[type=search] { width: 100%; padding: 13px 14px; font: inherit;
+  color: #fff; background: #ffffff1f; border: 1px solid #ffffff4d; border-radius: 12px; }
+button { width: 100%; padding: 14px; font: inherit; font-weight: 600; border: 0; border-radius: 12px; cursor: pointer; }
+.main { margin-top: 22px; color: #1b1500; background: var(--sun); }
+.main:disabled { opacity: .5; }
+.list { display: grid; gap: 8px; margin: 12px 0; }
+.list button { text-align: left; color: #fff; background: #ffffff1f; }
+.list button[aria-pressed=true] { outline: 2px solid var(--sun); }
+.list small { display: block; font-weight: 400; color: var(--quiet); }
+.plain { color: var(--quiet); background: none; }
+.show { display: flex; gap: 10px; align-items: center; font-weight: 400; }
+.show input, .pick input { width: 20px; height: 20px; accent-color: var(--sun); }
+.pick { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; border: 0; padding: 0; margin: 18px 0 0; }
+.pick legend { font-weight: 600; margin-bottom: 6px; }
+.pick label { display: flex; gap: 10px; align-items: center; margin: 0; padding: 13px 14px; font-weight: 400;
+  background: #ffffff1f; border-radius: 12px; }
+#message { min-height: 26px; margin: 18px 0 0; color: #ffd98a; }
+:focus-visible { outline: 3px solid var(--sun); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main>
+<section id="wifi">
+  <h1>Choose your Wi-Fi</h1>
+  <p>The weather station uses it to get the forecast.</p>
+  <div class="list" id="networks"></div>
+  <button class="plain" id="again" type="button">Search again</button>
+  <form id="wifi-form">
+    <label for="ssid">Network name</label>
+    <input id="ssid" type="text" maxlength="32" autocapitalize="none" autocomplete="off" spellcheck="false" required>
+    <div id="secret">
+      <label for="password">Password</label>
+      <input id="password" type="password" maxlength="64" autocapitalize="none" autocomplete="off" spellcheck="false">
+      <label class="show"><input id="show" type="checkbox"> Show the password</label>
+    </div>
+    <button class="main">Connect</button>
+  </form>
+</section>
+<section id="place" hidden>
+  <h1>Where is the weather station?</h1>
+  <p>Search for your city or town.</p>
+  <form id="city-form">
+    <label for="q">City</label>
+    <input id="q" type="search" maxlength="80" autocomplete="off" required>
+    <button class="main">Search</button>
+  </form>
+  <div class="list" id="cities"></div>
+</section>
+<section id="units" hidden>
+  <h1>How do you want to read it?</h1>
+  <p id="chosen"></p>
+  <form id="units-form">
+    <fieldset class="pick"><legend>Temperature</legend>
+      <label><input type="radio" name="unit" value="c" checked> Celsius</label>
+      <label><input type="radio" name="unit" value="f"> Fahrenheit</label>
+    </fieldset>
+    <fieldset class="pick"><legend>Clock</legend>
+      <label><input type="radio" name="clock" value="24" checked> 18:30</label>
+      <label><input type="radio" name="clock" value="12"> 6:30 PM</label>
+    </fieldset>
+    <button class="main">Finish</button>
+  </form>
+</section>
+<section id="done" hidden>
+  <h1>All set</h1>
+  <p>Your weather station now shows the weather. You can close this page.</p>
+</section>
+<div id="message" role="status"></div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const say = text => { $("message").textContent = text; };
+const sleep = ms => new Promise(done => setTimeout(done, ms));
+let city = null;
+
+function show(step) {
+  for (const id of ["wifi", "place", "units", "done"]) $(id).hidden = id !== step;
+  say("");
+  window.scrollTo(0, 0);
+}
+async function ask(path, data) {
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), 20000);
+  try {
+    const reply = await fetch(path, data === undefined ? { signal: stop.signal } :
+      { method: "POST", body: JSON.stringify(data), signal: stop.signal });
+    if (!reply.ok) throw Object.assign(new Error(), { status: reply.status });
+    return await reply.json();
+  } finally { clearTimeout(timer); }
+}
+async function busy(form, text, work) {
+  const button = form.querySelector(".main");
+  button.disabled = true;
+  say(text);
+  try { await work(); } finally { button.disabled = false; }
+}
+function choice(list, title, detail, pick) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.textContent = title;
+  if (detail) b.append(Object.assign(document.createElement("small"), { textContent: detail }));
+  b.onclick = () => {
+    for (const other of list.children) other.setAttribute("aria-pressed", other === b);
+    pick();
+  };
+  list.append(b);
+}
+
+async function search() {
+  $("networks").replaceChildren();
+  $("again").disabled = true;
+  say("Looking for networks…");
+  let found = null;
+  for (let i = 0; i < 4 && !found; ++i) {
+    try { found = await ask("/api/networks"); } catch { await sleep(1500); }
+  }
+  $("again").disabled = false;
+  say(found && found.length ? "" : "No networks found. Search again, or type the name.");
+  for (const n of found || [])
+    choice($("networks"), n.ssid, n.secure ? "" : "No password", () => {
+      $("ssid").value = n.ssid;
+      $("password").value = "";
+      $("secret").hidden = !n.secure;
+      if (n.secure) $("password").focus();
+    });
+}
+$("again").onclick = search;
+$("ssid").oninput = () => { $("secret").hidden = false; };
+$("show").onchange = () => { $("password").type = $("show").checked ? "text" : "password"; };
+
+async function connected() {
+  // The phone can lose the temporary network for some seconds while the device changes its channel.
+  for (let i = 0; i < 40; ++i) {
+    try {
+      const { state } = await ask("/api/wifi");
+      if (state !== "connecting") return state;
+    } catch { say("Waiting for the weather station. Keep your phone on its network."); }
+    await sleep(1000);
+  }
+  return "lost";
+}
+$("wifi-form").onsubmit = event => {
+  event.preventDefault();
+  busy(event.target, "Connecting…", async () => {
+    const password = $("secret").hidden ? "" : $("password").value;
+    try { await ask("/api/wifi", { ssid: $("ssid").value, password }); }
+    catch (e) { if (e.status) return say("That name or password is not possible. Check it and try again."); }
+    const state = await connected();
+    if (state === "ok") return show("place");
+    say({ wrong_password: "That password did not work. Check it and try again.",
+          not_found: "This network was not found. Move closer to the router, or check the name." }[state] ||
+        "The weather station did not answer. Join its network again and try once more.");
+  });
+};
+$("city-form").onsubmit = event => {
+  event.preventDefault();
+  busy(event.target, "Searching…", async () => {
+    $("cities").replaceChildren();
+    let found;
+    try { found = await ask("/api/cities?q=" + encodeURIComponent($("q").value.trim())); }
+    catch { return say("The search did not work. Check the internet connection and try again."); }
+    say(found.length ? "" : "No city found. Check the spelling.");
+    for (const c of found)
+      choice($("cities"), c.name, [c.admin1, c.country].filter(Boolean).join(", "), () => {
+        city = c;
+        const us = c.country === "United States";
+        document.querySelector(`[name=unit][value=${us ? "f" : "c"}]`).checked = true;
+        document.querySelector(`[name=clock][value="${us ? 12 : 24}"]`).checked = true;
+        show("units");
+        $("chosen").textContent = "For " + c.name + ".";
+      });
+  });
+};
+$("units-form").onsubmit = event => {
+  event.preventDefault();
+  busy(event.target, "Saving…", async () => {
+    const value = name => document.querySelector(`[name=${name}]:checked`).value;
+    try {
+      await ask("/api/finish", { city: city.name, lat: city.latitude, lon: city.longitude,
+        fahrenheit: value("unit") === "f", clock_24h: value("clock") === "24" });
+      show("done");
+    } catch { say("The settings were not saved. Stay on the network of the weather station and try again."); }
+  });
+};
+
+// The page can open a second time after the phone lost the network. Go on where it stopped.
+(async () => {
+  let state = "none";
+  try { state = (await ask("/api/wifi")).state; } catch {}
+  if (state === "ok") show("place"); else search();
+})();
+</script>
+</body>
+</html>

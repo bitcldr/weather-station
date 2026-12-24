@@ -1,5 +1,6 @@
 // Runs on the board. The real settings and forecast on it are removed.
 #include <driver/i2c_master.h>
+#include <esp_wifi.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 #include <nvs.h>
@@ -9,6 +10,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <memory>
+#include <string>
 #include <vector>
 
 #include "bsp/esp-bsp.h"
@@ -16,6 +18,7 @@
 #include "motion.h"
 #include "power.h"
 #include "storage.h"
+#include "wifi.h"
 
 namespace {
 
@@ -176,6 +179,38 @@ void power_is_plausible() {
 
 }  // namespace
 
+bool flash_holds(const std::string& text) {
+  nvs_iterator_t it = nullptr;
+  bool found = false;
+  for (esp_err_t e = nvs_entry_find(NVS_DEFAULT_PART_NAME, nullptr, NVS_TYPE_BLOB, &it); e == ESP_OK;
+       e = nvs_entry_next(&it)) {
+    nvs_entry_info_t info;
+    nvs_handle_t h;
+    nvs_entry_info(it, &info);
+    if (nvs_open(info.namespace_name, NVS_READONLY, &h) != ESP_OK) continue;
+    size_t size = 0;
+    nvs_get_blob(h, info.key, nullptr, &size);
+    std::string data(size, '\0');
+    if (nvs_get_blob(h, info.key, data.data(), &size) == ESP_OK && data.find(text) != std::string::npos) found = true;
+    nvs_close(h);
+  }
+  nvs_release_iterator(it);
+  return found;
+}
+
+void kept_network_is_in_flash() {
+  net::wifi_forget();
+  TEST_ASSERT_FALSE(net::wifi_start());  // nothing stored, so the setup must open
+  net::wifi_prepare_setup();
+  TEST_ASSERT_TRUE(net::wifi_try("test-net-7f3a", "test-password"));
+  for (int i = 0; i < 300 && net::wifi_trial() == net::Trial::Connecting; ++i) vTaskDelay(pdMS_TO_TICKS(100));
+  TEST_ASSERT_EQUAL(int(net::Trial::NotFound), int(net::wifi_trial()));
+  TEST_ASSERT_FALSE(flash_holds("test-net-7f3a"));  // a trial must not replace the stored network
+  TEST_ASSERT_TRUE(net::wifi_keep());
+  TEST_ASSERT_TRUE(flash_holds("test-net-7f3a"));
+  TEST_ASSERT_TRUE(flash_holds("test-password"));
+}
+
 extern "C" void app_main() {
   ESP_ERROR_CHECK(bsp_i2c_init());
   device::storage_start();
@@ -189,6 +224,9 @@ extern "C" void app_main() {
   RUN_TEST(stopped_clock_gives_nothing);
   RUN_TEST(gravity_is_one_g);
   RUN_TEST(power_is_plausible);
+  RUN_TEST(kept_network_is_in_flash);
   UNITY_END();
+  esp_wifi_restore();
+  net::wifi_forget();
   device::clear_settings();
 }

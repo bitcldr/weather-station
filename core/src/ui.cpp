@@ -247,6 +247,7 @@ struct Ui::Touch {
     last = lv_tick_get();
     finger = lv_indev_active();
     lv_indev_get_point(finger, &to);
+    if (screen == Screen::Setup) return;  // only the program ends the setup
     if (code == LV_EVENT_PRESSED) {
       from = to;
       start = last;
@@ -281,7 +282,7 @@ struct Ui::Touch {
     time_valid = s.time_valid;
     const int64_t local = utc + (s.forecast ? s.forecast->utc_offset_s : 0);
     local_minute = s.time_valid ? int((local % 86400 + 86400) % 86400 / 60) : 12 * 60;
-    if (down) last = lv_tick_get();
+    if (down || screen == Screen::Setup) last = lv_tick_get();  // a dark code cannot be scanned
     if (down && !on_control && !moved() && last - start >= kHoldMs) {
       if (screen == Screen::Home) screen = Screen::Settings;
       finish();
@@ -311,6 +312,7 @@ void Ui::update(const AppState& s, int64_t utc, uint32_t anim_ms) {
 void Ui::show(Screen s) {
   touch_->screen = s;
   touch_->last = lv_tick_get();
+  touch_->down = false;
 }
 Screen Ui::screen() const { return touch_->screen; }
 uint32_t Ui::ms_since_touch() const { return touch_->idle(); }

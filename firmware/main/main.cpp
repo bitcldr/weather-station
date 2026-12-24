@@ -1,4 +1,4 @@
-// Shows all screens with a sample forecast and prints the frame rate.
+// Real settings and Wi-Fi, but still a sample forecast. Prints the frame rate.
 #include <esp_app_desc.h>
 #include <esp_heap_caps.h>
 #include <esp_log.h>
@@ -6,24 +6,31 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 
+#include <atomic>
+
 #include "display.h"
 #include "forecast.h"
 #include "motion.h"
 #include "policy.h"
+#include "portal.h"
 #include "power.h"
+#include "storage.h"
 #include "turn.h"
 #include "ui.h"
+#include "wifi.h"
 
 namespace {
 
-constexpr int kSecondsPerScene = CONFIG_SPEED_TEST_SECONDS;
-constexpr int64_t kMorning = 1782031200;  // 2026-06-21 08:40 UTC
+constexpr uint32_t kFadeTicks = 30;  // of 100 ms, not part of the speed
+constexpr uint32_t kSceneTicks = kFadeTicks + CONFIG_SPEED_TEST_SECONDS * 10;
 const char* const kNames[] = {"clear", "cloudy", "fog", "rain", "snow", "storm"};
+constexpr int64_t kMorning = 1782031200;  // 2026-06-21 08:40 UTC
 
 Forecast forecast;
 AppState state{{"London", 51.5, -0.12, false, true, 80}, &forecast, true, Link::Online, false, 100};
 int64_t start = kMorning;
 Ui* ui;
+std::atomic<bool> setup_wanted{false};
 
 void fill_forecast(int64_t now, Weather w) {
   constexpr float kTemps[] = {19, 20, 21, 22, 23.4f, 24, 25, 26, 26, 25, 24, 23, 22, 20, 19, 18};
@@ -78,30 +85,58 @@ void draw(lv_timer_t*) {
 }  // namespace
 
 extern "C" void app_main() {
+  device::storage_start();
+  const bool ready = device::load_settings(state.settings);
+  if (!ready) state.settings.brightness = 80;
   fill_forecast(start, Weather::Clear);
   device::display_start();
+  state.version = esp_app_get_description()->version;
   {
     device::DisplayLock lock;
-    state.version = esp_app_get_description()->version;
-    state.settings.brightness = 60;
-    ui = new Ui(lv_screen_active(), {[](uint8_t v) { state.settings.brightness = v; },
-                                     [] { ESP_LOGI("ui", "setup starts"); }});
+    ui = new Ui(lv_screen_active(), {[](uint8_t v) { state.settings.brightness = v; }, [] { setup_wanted = true; }});
     lv_timer_create(draw, 5, nullptr);  // as fast as possible
   }
-  for (int i = 0;; i = (i + 1) % 12) {
-    const bool night = i >= 6;
+  setup_wanted = !ready || !net::wifi_start();
+
+  net::SetupInfo network;
+  bool in_setup = false;
+  for (uint32_t tick = 0;; ++tick) {
+    vTaskDelay(pdMS_TO_TICKS(100));
+    const uint32_t scene = tick / kSceneTicks % 12;
+    if (setup_wanted.exchange(false) && !in_setup) {
+      network = net::portal_start();
+      in_setup = true;
+      device::DisplayLock lock;
+      state.setup = {network.ssid.c_str(), network.password.c_str(), false};
+      ui->show(Screen::Setup);
+    }
+    Settings changed = state.settings;
+    const bool finished = in_setup && net::portal_finished(changed);
+    if (finished) {
+      device::save_settings(changed);
+      in_setup = false;
+    }
     {
       device::DisplayLock lock;
-      start = kMorning + (night ? 15 * 3600 : 0);
-      fill_forecast(start + esp_timer_get_time() / 1000000, Weather(i % 6));
+      state.link = net::link();
+      state.setup.phone_connected = in_setup && net::wifi_phone_connected();
+      if (finished) {
+        state.settings = changed;
+        state.setup = {};
+        ui->show(Screen::Home);
+      }
+      if (tick % kSceneTicks == 0) {
+        start = kMorning + (scene >= 6 ? 15 * 3600 : 0);
+        fill_forecast(start + esp_timer_get_time() / 1000000, Weather(scene % 6));
+      }
     }
-    vTaskDelay(pdMS_TO_TICKS(3000));  // let the fade finish
-    device::frame_stats();
-    vTaskDelay(pdMS_TO_TICKS(kSecondsPerScene * 1000));
-    const device::FrameStats s = device::frame_stats();
-    ESP_LOGI("speed", "%-6s %-5s %5.1f fps  update %5.1f ms  refresh %5.1f ms  free psram %u  free ram %u",
-             kNames[i % 6], night ? "night" : "day", s.fps, s.render_ms, s.flush_ms,
-             unsigned(heap_caps_get_free_size(MALLOC_CAP_SPIRAM)),
-             unsigned(heap_caps_get_free_size(MALLOC_CAP_INTERNAL)));
+    if (tick % kSceneTicks == kFadeTicks) device::frame_stats();
+    if (tick % kSceneTicks == kSceneTicks - 1) {
+      const device::FrameStats s = device::frame_stats();
+      ESP_LOGI("speed", "%-6s %-5s %5.1f fps  update %5.1f ms  refresh %5.1f ms  free psram %u  free ram %u  least ram %u", kNames[scene % 6],
+               scene >= 6 ? "night" : "day", s.fps, s.render_ms, s.flush_ms,
+               unsigned(heap_caps_get_free_size(MALLOC_CAP_SPIRAM)), unsigned(heap_caps_get_free_size(MALLOC_CAP_INTERNAL)),
+               unsigned(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL)));
+    }
   }
 }

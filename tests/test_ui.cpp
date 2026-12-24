@@ -436,6 +436,44 @@ TEST_CASE("settings: brightness, setup and device facts") {
   CHECK(d.t.setups == 1);
 }
 
+TEST_CASE("setup: shows the way into the temporary network") {
+  Touched d(kSummerMorning + 13 * 3600 + 20 * 60);  // 23:00, when the screen would dim
+  d.s.setup = {"Weather-1A2B", "k7m2p9x4qa", false};
+  for (bool time_valid : {false, true}) {
+    CAPTURE(time_valid);
+    d.s.time_valid = time_valid;
+    d.open(Screen::Setup);
+    CHECK(d.t.label("Scan with your phone"));
+    CHECK(d.t.label("Weather-1A2B"));
+    CHECK(d.t.label("k7m2p9x4qa"));
+    CHECK_FALSE(d.t.label("Getting the time"));
+    d.tap(240, 240);
+    d.swipe({240, 200}, {240, 400});
+    d.t.wait(d.s, d.now, 40000);
+    CHECK(d.t.ui->screen() == Screen::Setup);  // only the program ends the setup
+    CHECK(d.t.ui->ms_since_touch() < 100);     // a dark code cannot be scanned
+    d.s.setup.phone_connected = true;
+    d.t.wait(d.s, d.now, 40);
+    CHECK(d.t.label("Continue on your phone"));
+    CHECK(d.t.label("192.168.4.1"));
+    CHECK_FALSE(d.t.label("Scan with your phone"));
+    d.s.setup.phone_connected = false;
+  }
+}
+
+TEST_CASE("setup: golden pictures") {
+  for (bool phone : {false, true}) {
+    AppState s = sample_state(nullptr);
+    s.time_valid = false;
+    s.setup = {"Weather-1A2B", "k7m2p9x4qa", phone};
+    TestScreen t;
+    t.ui->show(Screen::Setup);
+    t.show(s, 0, 20000);
+    t.show(s, 0, 21000);
+    CHECK(golden_difference(phone ? "setup_phone" : "setup_scan", t.px.data()) < 1.5);
+  }
+}
+
 TEST_CASE("details: golden pictures") {
   struct { const char* name; Screen screen; int64_t now; Weather w; bool us; } shots[] = {
       {"detail_sun_moon", Screen::SunMoon, kSummerMorning + 3 * 86400, Weather::Clear, false},

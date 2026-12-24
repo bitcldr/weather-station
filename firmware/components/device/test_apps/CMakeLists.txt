@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.16)
 set(ROOT ${CMAKE_CURRENT_LIST_DIR}/../../../..)
-set(EXTRA_COMPONENT_DIRS ${ROOT}/core ${ROOT}/firmware/components/device)
+set(EXTRA_COMPONENT_DIRS ${ROOT}/core ${ROOT}/firmware/components/device ${ROOT}/firmware/components/net)
 set(SDKCONFIG_DEFAULTS ${ROOT}/firmware/sdkconfig.defaults)
 set(COMPONENTS main)
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)

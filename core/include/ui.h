@@ -8,7 +8,7 @@
 
 class Details;
 
-enum class Screen : uint8_t { Home, SunMoon, Hourly, Week, Settings };
+enum class Screen : uint8_t { Home, SunMoon, Hourly, Week, Settings, Setup };
 
 struct UiActions {
   std::function<void(uint8_t)> set_brightness;  // percent, often called while the slider moves

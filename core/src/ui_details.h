@@ -21,7 +21,7 @@ class Details {
   float shade() const;  // how dark the landscape is behind the text
 
  private:
-  using Key = std::tuple<Screen, const Forecast*, int64_t, int64_t, bool, bool, bool>;
+  using Key = std::tuple<Screen, const Forecast*, int64_t, int64_t, bool, bool, bool, bool>;
 
   static void draw(lv_event_t* e);
   void build(const AppState& s, int64_t utc);
@@ -29,6 +29,7 @@ class Details {
   void build_hourly(const AppState& s, int64_t utc);
   void build_week(const AppState& s, int64_t utc);
   void build_settings(const AppState& s);
+  void build_setup(const SetupNetwork& n);
   void message_no_forecast();
   lv_obj_t* text(const lv_font_t& font, const std::string& t, int x, int baseline, lv_align_t align);
 

@@ -8,6 +8,7 @@
 #include "icons.h"
 #include "policy.h"
 #include "scene.h"
+#include "text_escape.h"
 
 LV_FONT_DECLARE(font_urbanist_26)
 LV_FONT_DECLARE(font_urbanist_32)
@@ -67,9 +68,10 @@ void Details::update(Screen screen, const AppState& s, int64_t utc, uint32_t ms)
   if (opened) opened_ = ms;
   screen_ = screen;
   // Settings stay the same objects while they are open, or a moving slider would lose the finger.
-  const bool live = screen != Screen::Settings;
+  const bool live = screen != Screen::Settings && screen != Screen::Setup;
   const Key key{screen, live ? s.forecast : nullptr, live && s.forecast ? s.forecast->fetched_at : 0,
-                live ? utc / 60 : 0, live && s.settings.fahrenheit, live && s.settings.clock_24h, s.time_valid};
+                live ? utc / 60 : 0, live && s.settings.fahrenheit, live && s.settings.clock_24h, s.time_valid,
+                screen == Screen::Setup && s.setup.phone_connected};
   if (key != key_) {
     const int scrolled = !opened && scroller_ ? lv_obj_get_scroll_x(scroller_) : 0;
     if (layer_) lv_obj_delete(layer_);
@@ -103,6 +105,7 @@ void Details::build(const AppState& s, int64_t utc) {
     case Screen::Hourly: build_hourly(s, utc); break;
     case Screen::Week: build_week(s, utc); break;
     case Screen::Settings: build_settings(s); break;
+    case Screen::Setup: build_setup(s.setup); break;
   }
 }
 
@@ -265,4 +268,33 @@ void Details::build_settings(const AppState& s) {
   link_ = text(font_urbanist_26, link_text(s.link), kMiddle, 394, LV_ALIGN_TOP_MID);
   color(link_, kQuiet);
   color(text(font_urbanist_26, std::string("Version ") + s.version, kMiddle, 432, LV_ALIGN_TOP_MID), kQuiet);
+}
+
+void Details::build_setup(const SetupNetwork& n) {
+  const auto line = [&](const lv_font_t& font, const std::string& t, int baseline) {
+    return text(font, t, kMiddle, baseline, LV_ALIGN_TOP_MID);
+  };
+  if (n.phone_connected) {
+    line(font_urbanist_32, "Continue on your phone", 200);
+    color(line(font_urbanist_26, "If no page opens, go to", 270), kQuiet);
+    line(font_urbanist_32, "192.168.4.1", 316);
+    return;
+  }
+  line(font_urbanist_32, "Scan with your phone", 72);
+  constexpr int kCode = 232, kBorder = 16;  // phones need the white border
+  lv_obj_t* paper = make_layer(layer_);
+  lv_obj_set_size(paper, kCode + 2 * kBorder, kCode + 2 * kBorder);
+  lv_obj_set_pos(paper, kMiddle - kCode / 2 - kBorder, 96);
+  lv_obj_set_style_bg_color(paper, lv_color_white(), 0);
+  lv_obj_set_style_bg_opa(paper, LV_OPA_COVER, 0);
+  lv_obj_set_style_radius(paper, 16, 0);
+  lv_obj_t* code = lv_qrcode_create(paper);
+  lv_qrcode_set_size(code, kCode);
+  const std::string data = wifi_qr(n.ssid, n.password);
+  lv_qrcode_update(code, data.data(), uint32_t(data.size()));
+  lv_obj_center(code);
+  line(font_urbanist_26, n.ssid, 400);
+  color(line(font_urbanist_26, "Password", 436), kQuiet);
+  lv_obj_set_x(lv_obj_get_child(layer_, -1), -80);
+  lv_obj_set_x(line(font_urbanist_26, n.password, 436), 66);
 }
