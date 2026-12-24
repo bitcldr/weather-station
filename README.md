@@ -33,6 +33,15 @@ To change the network or the city, open Settings and tap "Set up again" two time
 
 The device keeps the Wi-Fi password and the place in its own flash memory. The flash memory is not encrypted, so a person who holds the device can read them. The forecast service receives the coordinates of the place, rounded to about one kilometer.
 
+## Get the code
+
+You need Git 2.29 or newer, because this repository uses SHA-256 commit numbers.
+
+```sh
+git clone https://github.com/bitcldr/weather-station.git
+cd weather-station
+```
+
 ## Run it on a Mac
 
 The simulator shows the same screens in a window, with a sample forecast. It needs CMake and SDL2.
@@ -74,26 +83,10 @@ tools/flash.sh
 | `firmware/components/net` | Wi-Fi, setup page, internet time, and forecast requests |
 | `docs` | Design, plan, and speed measurements |
 
-## Test results
-
-Tested on 2026-12-24 on the board.
-
-| Test | Result |
-|------|--------|
-| Automatic tests on the Mac | 122 of 122 pass |
-| Hardware tests on the board | 10 of 10 pass |
-| Speed in the storm scene by day, setup network open | 23.7 fps. The minimum is 20 |
-| Wrong Wi-Fi password | The setup asks again |
-| Restart after the setup | Connects without help |
-| Lost Wi-Fi connection | Connects again after 5 seconds and gets a new forecast |
-| Server with a wrong certificate | Refused. The next attempts follow after 1, 2, and 4 minutes |
-| Frozen screen | The device restarts after 10 seconds |
-| Home screen matches the mockup | Approved by the owner |
-| Temperature and next hours readable on the desk | Confirmed by the owner |
-| Restart without internet | Not tested yet |
-| Dimming at 22:00 | Not tested on the board yet |
-| 24 hours of operation with one router restart | Not tested yet |
-
 ## Credits
 
-Weather data by [Open-Meteo.com](https://open-meteo.com/), under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The text uses the font Urbanist under the SIL Open Font License.
+Weather data by [Open-Meteo.com](https://open-meteo.com/), under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The text uses the font Urbanist.
+
+## License
+
+The code is under the [MIT License](LICENSE). The font files in `core/assets` stay under the [SIL Open Font License](core/assets/urbanist-license.txt).
