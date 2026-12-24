@@ -14,9 +14,10 @@ int px_floor(float v) { return int(std::floor(std::clamp(v, -30000.f, 30000.f)))
 int strength(int alpha) { return (alpha * 33) >> 8; }  // 0..255 to 0..32
 
 uint16_t blend(uint16_t dst, uint16_t src, int a32) {  // blends all three channels at once
-  uint32_t d = (dst | uint32_t(dst) << 16) & 0x07E0F81F;
-  const uint32_t s = (src | uint32_t(src) << 16) & 0x07E0F81F;
-  d = (d + (((s - d) * uint32_t(a32)) >> 5)) & 0x07E0F81F;
+  constexpr uint32_t kFields = 0x07E0F81F, kHalf = 0x02008010;  // half rounds to nearest
+  uint32_t d = (dst | uint32_t(dst) << 16) & kFields;
+  const uint32_t s = (src | uint32_t(src) << 16) & kFields;
+  d = ((d * uint32_t(32 - a32) + s * uint32_t(a32) + kHalf) >> 5) & kFields;
   return uint16_t(d | d >> 16);
 }
 
@@ -250,5 +251,23 @@ void Canvas::moon(float cx, float cy, float r, double phase, bool mirrored, Rgb 
       const float cover = std::min(float(x + 1), b) - std::max(float(x), a);
       put(d[x], color, int(std::clamp(cover, 0.f, 1.f) * 32 + 0.5f));
     }
+  }
+}
+
+void Canvas::vertical_tint(int y0, int y1, Rgb c,
+                           std::initializer_list<std::pair<float, float>> alpha) {
+  const uint16_t color = to_565(c);
+  const auto* s = alpha.begin();
+  for (int y = std::max(y0, 0); y < std::min(y1, h_); ++y) {
+    const float t = float(y - y0) / float(std::max(y1 - y0 - 1, 1));
+    while (s + 2 < alpha.end() && t > s[1].first) ++s;
+    const float f = std::clamp((t - s[0].first) / (s[1].first - s[0].first), 0.f, 1.f);
+    const int strength = int((s[0].second + (s[1].second - s[0].second) * f) * 32 * 16);
+    int a[4];
+    for (int i = 0; i < 4; ++i) a[i] = (strength + kBayer[y & 3][i]) >> 4;
+    if (!(a[0] | a[1] | a[2] | a[3])) continue;
+    uint16_t* d = row(y);
+    for (int x = 0; x < w_; ++x)
+      if (visible(x, y)) put(d[x], color, a[x & 3]);
   }
 }

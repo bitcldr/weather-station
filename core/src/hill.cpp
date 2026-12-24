@@ -46,3 +46,9 @@ float Hill::y(float x) const {
   const float level = y_[-kFirstHour];
   return level + (at_hour((x - kNowX) / kPxPerHour) - level) * m * m * (3 - 2 * m);
 }
+
+bool Hill::differs(const Hill& other, float pixels) const {
+  for (int i = 0; i < kSamples; ++i)
+    if (std::fabs(y_[i] - other.y_[i]) > pixels) return true;
+  return false;
+}

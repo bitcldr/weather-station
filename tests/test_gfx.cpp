@@ -189,3 +189,28 @@ TEST_CASE("skyline protects the land") {
   g.c.circle(240, 250, 40, kWhite);
   CHECK(g.at(240, 260) == 0xFFFF);
 }
+
+TEST_CASE("vertical tint follows its strength") {
+  Guarded g;
+  g.c.vertical_tint(100, 201, kWhite, {{0.f, 0.f}, {0.5f, 0.6f}, {1.f, 0.f}});
+  double mid = 0;
+  for (int x = 0; x < 480; ++x) mid += g.light(x, 150) / 480;
+  CHECK(mid == doctest::Approx(0.6).epsilon(0.05));
+  CHECK(g.at(10, 99) == 0);
+  CHECK(g.at(10, 202) == 0);
+}
+
+TEST_CASE("blending does not add a color tint") {
+  const Rgb below = from_565(to_565(rgb(0x5cb2f0))), above = from_565(to_565(rgb(0xf7fafc)));
+  double red = 0;
+  int n = 0;
+  for (int a = 8; a < 255; a += 8, ++n) {
+    Guarded g(8, 8);
+    std::vector<uint16_t> pic(64, to_565(below));
+    const std::vector<uint8_t> solid(64, 255), part(64, uint8_t(a));
+    g.c.sprite({pic.data(), solid.data(), 8, 8}, 0, 0);
+    g.c.mask(part.data(), 8, 8, 0, 0, above);
+    red += from_565(g.at(4, 4)).r - (below.r + (above.r - below.r) * ((a * 33) >> 8) / 32.0);
+  }
+  CHECK(std::fabs(red / n) < 1.5);
+}

@@ -31,6 +31,7 @@ class Canvas {
   Canvas(uint16_t* pixels, int w, int h) : px_(pixels), w_(w), h_(h) {}
 
   void vertical_gradient(int y0, int y1, std::initializer_list<std::pair<float, Rgb>> stops);
+  void vertical_tint(int y0, int y1, Rgb c, std::initializer_list<std::pair<float, float>> alpha);
   void fill_below(const float* top_y, Rgb top, Rgb bottom, int grad_y0, int grad_y1);
   void circle(float cx, float cy, float r, Rgb c, uint8_t alpha = 255);
   void polygon(const Point* p, int n, Rgb c, uint8_t alpha = 255);

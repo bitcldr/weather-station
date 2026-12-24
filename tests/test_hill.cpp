@@ -71,3 +71,10 @@ TEST_CASE("steady warming gives a steady slope, not stairs") {
   for (int x = 200; x < 420; ++x)
     CHECK(h.y(float(x + 1)) - h.y(float(x)) == doctest::Approx(slope).epsilon(0.1));
 }
+
+TEST_CASE("hill comparison") {
+  Forecast a = with_temps(48, [](int i) { return float(i); });
+  Forecast b = with_temps(48, [](int i) { return float(-i); });
+  CHECK(Hill::build(&a, kNow).differs(Hill::build(&b, kNow), 0.25f));
+  CHECK_FALSE(Hill::build(&a, kNow).differs(Hill::build(&a, kNow), 0.25f));
+}

@@ -12,6 +12,7 @@ class Hill {
 
   static Hill build(const Forecast* f, int64_t now);  // null gives a flat hill
   float y(float x) const;
+  bool differs(const Hill& other, float pixels) const;
 
  private:
   static constexpr int kFirstHour = -1, kSamples = 13;
