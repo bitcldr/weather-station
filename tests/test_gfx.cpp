@@ -240,3 +240,14 @@ TEST_CASE("small circles and thin lines keep their weight") {
     CHECK(g.sum() == doctest::Approx(3.14159 * r * r).epsilon(r < 1 ? 0.35 : 0.12));
   }
 }
+
+TEST_CASE("a band covers whole rows and looks like the same polygon") {
+  std::vector<uint16_t> a(480 * 60, to_565(rgb(0x204060))), b = a;
+  // The canvas starts at row 100, as a strip of the picture does.
+  Canvas(a.data(), 480, 60, 100).band(120, 480, rgb(0xffffff), 50);
+  const Point box[] = {{0, 120}, {480, 120}, {480, 480}, {0, 480}};
+  Canvas(b.data(), 480, 60, 100).polygon(box, 4, rgb(0xffffff), 50);
+  CHECK(a == b);
+  CHECK(a[19 * 480] == to_565(rgb(0x204060)));
+  CHECK(a[20 * 480] != to_565(rgb(0x204060)));
+}

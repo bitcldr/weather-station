@@ -111,6 +111,11 @@ void Canvas::circle(float cx, float cy, float r, Rgb c, uint8_t alpha) {
   line({cx, cy}, {cx, cy}, 2 * r, c, alpha);
 }
 
+void Canvas::band(int y0, int y1, Rgb c, uint8_t alpha) {
+  const uint16_t color = to_565(c);
+  for (int y = std::max(y0, y0_); y < std::min(y1, y1_); ++y) span(y, 0, w_, color, strength(alpha));
+}
+
 void Canvas::polygon(const Point* p, int n, Rgb c, uint8_t alpha) {
   if (n < 3 || n > kMaxPolygon) return;
   constexpr int kLines = 4, kFull = 256 / kLines;  // sample lines per pixel row
