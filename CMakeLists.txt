@@ -12,6 +12,7 @@ FetchContent_Declare(cjson_src URL https://github.com/DaveGamble/cJSON/archive/r
   SOURCE_SUBDIR none)  # only two files are needed, not its own build
 FetchContent_MakeAvailable(doctest cjson_src)
 add_library(cjson STATIC ${cjson_src_SOURCE_DIR}/cJSON.c)
+target_compile_options(cjson PRIVATE -w)
 target_include_directories(cjson SYSTEM PUBLIC ${cjson_src_SOURCE_DIR})
 
 add_subdirectory(core)
