@@ -1,6 +1,6 @@
 # Animation speed on the board
 
-Measured on 2026-12-24 with a speed test that commit `ac0c065` still has in `firmware/main/main.cpp`, 8 seconds per scene, at 240 MHz.
+Measured on 2026-12-24 with a speed test that commit `2c7a351` still has in `firmware/main/main.cpp`, 8 seconds per scene, at 240 MHz.
 The network, the house, and the text were not part of this test.
 
 | Scene | Day (fps) | Night (fps) |
