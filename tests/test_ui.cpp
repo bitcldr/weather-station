@@ -194,3 +194,22 @@ TEST_CASE("home: golden pictures") {
     CHECK(golden_difference(k.name, t.px.data()) < 1.5);
   }
 }
+
+// The scene writes into the strip at once, but LVGL may fill a background later, from a second
+// thread. A background that is queued behind the scene then wipes out part of the sky.
+TEST_CASE("home: nothing is painted behind the scene") {
+  const Forecast f = sample_forecast(kSummerMorning);
+  TestScreen t;
+  lv_obj_t* screen = lv_display_get_screen_active(t.display);
+  int painted = 0;
+  const auto count = [](lv_event_t* e) { ++*static_cast<int*>(lv_event_get_user_data(e)); };
+  lv_obj_add_event_cb(screen, count, LV_EVENT_DRAW_MAIN, &painted);
+  lv_obj_add_event_cb(lv_obj_get_child(screen, 0), count, LV_EVENT_DRAW_MAIN, &painted);
+  t.show(sample_state(&f), kSummerMorning);
+  CHECK(painted == 0);
+
+  AppState waiting = sample_state(&f);
+  waiting.time_valid = false;  // without the scene, the plain background is needed
+  t.show(waiting, kSummerMorning);
+  CHECK(painted > 0);
+}
