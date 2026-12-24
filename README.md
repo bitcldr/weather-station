@@ -1,6 +1,6 @@
 # Weather station
 
-A small animated weather display for the desk. It runs on the Waveshare ESP32-S3-Touch-AMOLED-2.16, a board with a round-cornered touch screen of 480 x 480 pixels.
+A small animated weather display for the desk. It runs on the [Waveshare ESP32-S3-Touch-AMOLED-2.16](https://www.waveshare.com/esp32-s3-touch-amoled-2.16.htm), a board with a round-cornered touch screen of 480 x 480 pixels.
 
 The home screen shows a landscape with a farmhouse. The sun and the moon move as in the real sky, and the moon has its real phase. The shape of the hill is the temperature of the next hours.
 
