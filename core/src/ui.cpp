@@ -18,8 +18,8 @@ LV_FONT_DECLARE(font_urbanist_128)
 namespace {
 
 constexpr int kLeft = 30, kRight = 448, kGap = 12;
-constexpr int kClockLine = 64, kTempLine = 136, kBelowTemp = 176, kHourLine = 444;
-constexpr float kBarMiddle = 434.5f, kBarHeight = 50, kBarMargin = 8;  // behind the hours
+constexpr int kClockLine = 64, kTempLine = 136, kBelowTemp = 176, kHourLine = 447;
+constexpr float kStripTop = 411;  // behind the hours
 constexpr int kTempRoom = 230, kMaxArcShift = 40;  // a wider temperature pushes the sun aside
 constexpr uint32_t kFadeMs = 2000;
 
@@ -200,10 +200,11 @@ struct Ui::Home {
     const lv_layer_t* layer = lv_event_get_layer(e);
     Canvas c(reinterpret_cast<uint16_t*>(layer->draw_buf->data), Scene::kSize,
              lv_area_get_height(&layer->buf_area), layer->buf_area.y1);
-    if (h.later[0].shown) {  // light, because a dark bar cannot be seen at night
-      constexpr float kEnd = kBarMargin + kBarHeight / 2;  // the line adds a half circle here
-      const float y = kBarMiddle + h.shift.y;
-      c.line({kEnd + h.shift.x, y}, {Scene::kSize - kEnd + h.shift.x, y}, kBarHeight, rgb(0xffffff), 50);
+    if (h.later[0].shown) {  // light, because a dark strip cannot be seen at night
+      constexpr float kEdge = Scene::kSize;
+      const float top = kStripTop + h.shift.y;
+      const Point strip[] = {{0, top}, {kEdge, top}, {kEdge, kEdge}, {0, kEdge}};
+      c.polygon(strip, 4, rgb(0xffffff), 50);
     }
     for (const Later& l : h.later)
       if (l.shown) draw_icon(c, l.weather, l.day, l.moon, h.southern, l.x + h.shift.x, l.y - 30 + h.shift.y, 1.2f);

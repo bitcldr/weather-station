@@ -71,7 +71,7 @@ The owner chose approach 1.
 +--------------------------------+
 ```
 
-The front hill is the forecast. Its height follows the temperature of the next hours. The house marks the present moment. Icons and temperatures stand at 3, 6, and 9 hours from now. The hours stand on a light, see-through bar, because a dark bar cannot be seen at night.
+The front hill is the forecast. Its height follows the temperature of the next hours. The house marks the present moment. Icons and temperatures stand at 3, 6, and 9 hours from now. The hours stand on a light, see-through strip that reaches the side and bottom edges, because the glass has round corners. A dark strip cannot be seen at night.
 
 The hill uses a temperature range of at least 6 °C (call). Without this limit, a change of one degree looks like a mountain. The ground under the house stays level.
 
