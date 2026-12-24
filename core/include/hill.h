@@ -8,7 +8,7 @@
 class Hill {
  public:
   static constexpr float kNowX = 62, kPxPerHour = 39;
-  static constexpr float kTop = 320, kBottom = 382;
+  static constexpr float kTop = 308, kBottom = 364;  // leaves room for the temperatures and hours
 
   static Hill build(const Forecast* f, int64_t now);  // null gives a flat hill
   float y(float x) const;

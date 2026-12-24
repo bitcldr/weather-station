@@ -83,6 +83,43 @@ TEST_CASE("home: hour labels stand at their places") {
   }
 }
 
+TEST_CASE("home: the hours stand on a light bar with room around them") {
+  const int64_t night = kSummerMorning + 15 * 3600;
+  Forecast f = sample_forecast(night);
+  for (Hour& h : f.hours) h.temp_c = -20;
+  for (int i = 0; i < 6; ++i) f.hours[size_t(i)].temp_c = 0;  // the hill falls to its lowest point
+  AppState s = sample_state(&f);
+  s.settings.clock_24h = false;  // the widest hours
+  TestScreen t;
+  t.show(s, night);
+  const Point shift = text_shift(night);
+  const auto green = [&](int x, int y) { return from_565(t.px[size_t((y + int(shift.y)) * 480 + x + int(shift.x))]).g; };
+  int top = 435, bottom = 435;
+  while (top > 0 && green(120, top - 1) > green(120, 475) + 12) --top;  // between two labels
+  while (bottom < 479 && green(120, bottom + 1) > green(120, 475) + 12) ++bottom;
+  CHECK(bottom - top + 1 >= 46);
+  CHECK(bottom - top + 1 <= 52);
+  // 26 px letters are 19 px high and stand on the baseline.
+  const lv_area_t now = area_of(t.label("Now")), last = area_of(t.label("10 AM"));
+  const int baseline = now.y1 - int(shift.y) + lv_font_get_line_height(&font_urbanist_26) - font_urbanist_26.base_line;
+  CHECK(baseline <= 446);
+  CHECK(std::abs((baseline - 19 - top) - (bottom + 1 - baseline)) <= 2);
+  CHECK(green(now.x1 - int(shift.x) - 20, 435) > green(120, 475) + 12);
+  CHECK(green(last.x2 - int(shift.x) + 20, 435) > green(120, 475) + 12);
+  // The lowest temperature stands on its baseline 38 px below the hill.
+  const Hill hill = Hill::build(&f, night);
+  CHECK(hill.y(413) == doctest::Approx(Hill::kBottom).epsilon(0.01));
+  CHECK(hill.y(413) + 38 + 6 <= top);
+}
+
+TEST_CASE("home: no bar without hours") {
+  AppState s = sample_state(nullptr);
+  TestScreen t;
+  t.show(s, kSummerMorning);
+  const auto green = [&](int y) { return from_565(t.px[size_t(y * 480 + 40)]).g; };
+  CHECK(std::abs(green(435) - green(475)) < 20);
+}
+
 TEST_CASE("home: without a usable forecast the sky and clock go on") {
   Forecast ended = sample_forecast(kSummerMorning, Weather::Rain, 20);
   const int64_t later = ended.hours[19].t + 3600;

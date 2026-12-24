@@ -16,8 +16,8 @@ static const int64_t kNow = 2 * 3600;
 TEST_CASE("flat hill") {
   Forecast f = with_temps(48, [](int) { return 12.f; });
   Hill h = Hill::build(&f, kNow);
-  for (int x = 0; x <= 480; ++x) CHECK(h.y(float(x)) == doctest::Approx(351));
-  CHECK(Hill::build(nullptr, kNow).y(300) == doctest::Approx(351));
+  for (int x = 0; x <= 480; ++x) CHECK(h.y(float(x)) == doctest::Approx((Hill::kTop + Hill::kBottom) / 2));
+  CHECK(Hill::build(nullptr, kNow).y(300) == doctest::Approx((Hill::kTop + Hill::kBottom) / 2));
 }
 
 TEST_CASE("one degree does not look like a mountain") {
@@ -32,8 +32,8 @@ TEST_CASE("large change stays on the screen") {
     Forecast f = with_temps(48, [&](int i) { return dir * 20 * std::sin(i * 0.4f); });
     Hill h = Hill::build(&f, kNow);
     for (int x = 0; x <= 480; ++x) {
-      CHECK(h.y(float(x)) >= 320);
-      CHECK(h.y(float(x)) <= 382);
+      CHECK(h.y(float(x)) >= Hill::kTop);
+      CHECK(h.y(float(x)) <= Hill::kBottom);
     }
   }
   Forecast up = with_temps(48, [](int i) { return i * 20 / 12.f; });
@@ -56,12 +56,12 @@ TEST_CASE("forecast that ends soon") {
   Forecast f = with_temps(6, [](int i) { return float(i * 3); });
   Hill h = Hill::build(&f, kNow);
   for (int x = 0; x <= 480; ++x) CHECK(std::isfinite(h.y(float(x))));
-  CHECK(h.y(460) == doctest::Approx(320).epsilon(0.02));
+  CHECK(h.y(460) == doctest::Approx(Hill::kTop).epsilon(0.02));
 }
 
 TEST_CASE("ended forecast gives a flat hill") {
   Forecast f = with_temps(6, [](int i) { return float(i * 3); });
-  CHECK(Hill::build(&f, 100 * 3600).y(300) == doctest::Approx(351));
+  CHECK(Hill::build(&f, 100 * 3600).y(300) == doctest::Approx((Hill::kTop + Hill::kBottom) / 2));
 }
 
 TEST_CASE("steady warming gives a steady slope, not stairs") {
