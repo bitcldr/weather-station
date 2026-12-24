@@ -4,6 +4,10 @@ A small animated weather display for the desk. It runs on the Waveshare ESP32-S3
 
 The home screen shows a landscape with a farmhouse. The sun and the moon move as in the real sky, and the moon has its real phase. The shape of the hill is the temperature of the next hours.
 
+![Six screens of the weather station: a clear morning, a cloudy noon, a rainy night, sun and moon, the next hours, and the next seven days](docs/images/screens.png)
+
+The picture shows real screens of the program with sample weather. The case around them is a drawing.
+
 ## Use the device
 
 | Gesture | Result |
