@@ -418,6 +418,7 @@ TEST_CASE("settings: brightness, setup and device facts") {
   CHECK(d.t.label("London"));
   CHECK(d.t.label("Connected"));
   CHECK(d.t.label("Version 1.2.3"));
+  CHECK(d.t.label("Weather data by Open-Meteo.com"));
   CHECK(d.t.label("80%"));
   CHECK(d.t.brightness.empty());
   d.swipe({350, 172}, {150, 172});

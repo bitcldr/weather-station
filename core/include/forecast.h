@@ -2,6 +2,7 @@
 #include <array>
 #include <cstdint>
 #include <optional>
+#include <string>
 #include <string_view>
 
 enum class Weather : uint8_t { Clear, Cloudy, Fog, Rain, Snow, Storm };
@@ -33,6 +34,8 @@ struct Forecast {
 };
 
 Weather weather_from_wmo(int code);
+// The place is rounded to about one kilometer, because the service needs no more.
+std::string forecast_url(double lat, double lon);
 // Leaves `out` unchanged when it returns false.
 bool parse_forecast(std::string_view json, int64_t fetched_at, Forecast& out);
 std::optional<Hour> forecast_at(const Forecast& f, int64_t t);

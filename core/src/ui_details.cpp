@@ -264,10 +264,11 @@ void Details::build_settings(const AppState& s) {
     lv_label_set_text(d.setup_, d.confirm_ ? "Tap again to confirm" : "Set up again");
   }, LV_EVENT_SHORT_CLICKED, this);
 
-  city_ = text(font_urbanist_26, s.settings.city, kMiddle, 356, LV_ALIGN_TOP_MID);
-  link_ = text(font_urbanist_26, link_text(s.link), kMiddle, 394, LV_ALIGN_TOP_MID);
+  city_ = text(font_urbanist_26, s.settings.city, kMiddle, 334, LV_ALIGN_TOP_MID);
+  link_ = text(font_urbanist_26, link_text(s.link), kMiddle, 368, LV_ALIGN_TOP_MID);
   color(link_, kQuiet);
-  color(text(font_urbanist_26, std::string("Version ") + s.version, kMiddle, 432, LV_ALIGN_TOP_MID), kQuiet);
+  color(text(font_urbanist_26, "Weather data by Open-Meteo.com", kMiddle, 410, LV_ALIGN_TOP_MID), kQuiet);
+  color(text(font_urbanist_26, std::string("Version ") + s.version, kMiddle, 444, LV_ALIGN_TOP_MID), kQuiet);
 }
 
 void Details::build_setup(const SetupNetwork& n) {

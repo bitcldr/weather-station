@@ -1,8 +1,6 @@
 #include "portal.h"
 
 #include <cJSON.h>
-#include <esp_crt_bundle.h>
-#include <esp_http_client.h>
 #include <esp_http_server.h>
 #include <esp_log.h>
 #include <esp_mac.h>
@@ -19,6 +17,7 @@
 #include <vector>
 
 #include "dns.h"
+#include "http.h"
 #include "text_escape.h"
 #include "wifi.h"
 
@@ -28,7 +27,7 @@ namespace net {
 namespace {
 
 constexpr char kTag[] = "portal", kAddress[] = "http://192.168.4.1/";
-constexpr size_t kMaxBody = 1024, kMaxReply = 32 * 1024;
+constexpr size_t kMaxBody = 1024;
 constexpr int64_t kLastReplyUs = 1500000;  // time for the last answer to reach the phone
 
 httpd_handle_t server = nullptr;
@@ -123,28 +122,6 @@ esp_err_t get_wifi(httpd_req_t* r) {
   return send(r, j);
 }
 
-// The reply of a web address, or an empty text.
-std::string download(const std::string& url) {
-  std::string text;
-  esp_http_client_config_t c = {};
-  c.url = url.c_str();
-  c.crt_bundle_attach = esp_crt_bundle_attach;
-  c.timeout_ms = 10000;
-  c.user_data = &text;
-  c.event_handler = [](esp_http_client_event_t* e) {
-    auto& out = *static_cast<std::string*>(e->user_data);
-    if (e->event_id != HTTP_EVENT_ON_DATA) return ESP_OK;
-    if (out.size() + size_t(e->data_len) > kMaxReply) return ESP_FAIL;
-    out.append(static_cast<const char*>(e->data), size_t(e->data_len));
-    return ESP_OK;
-  };
-  esp_http_client_handle_t h = esp_http_client_init(&c);
-  if (!h) return "";
-  const bool ok = esp_http_client_perform(h) == ESP_OK && esp_http_client_get_status_code(h) == 200;
-  esp_http_client_cleanup(h);
-  return ok && text.size() < kMaxReply ? text : "";
-}
-
 int hex(char c) {
   if (c >= '0' && c <= '9') return c - '0';
   c = char(c | 0x20);
@@ -169,7 +146,7 @@ esp_err_t get_cities(httpd_req_t* r) {
   if (httpd_req_get_url_query_str(r, query, sizeof query) != ESP_OK ||
       httpd_query_key_value(query, "q", value, sizeof value) != ESP_OK)
     return fail(r, "400 Bad Request");
-  const std::string reply = download("https://geocoding-api.open-meteo.com/v1/search?count=6&language=en&name=" +
+  const std::string reply = http_get("https://geocoding-api.open-meteo.com/v1/search?count=6&language=en&name=" +
                                      url_encode(url_decode(value)));
   const Json all(cJSON_ParseWithLength(reply.data(), reply.size()));
   if (!all) return fail(r, "502 Bad Gateway");

@@ -1,6 +1,7 @@
 #include "forecast.h"
 
 #include <algorithm>
+#include <cstdio>
 #include <memory>
 
 #include "cJSON.h"
@@ -122,4 +123,14 @@ std::optional<Hour> forecast_now(const Forecast& f, int64_t t) {
     return now;
   }
   return forecast_at(f, t);
+}
+
+std::string forecast_url(double lat, double lon) {
+  char place[64];
+  std::snprintf(place, sizeof place, "latitude=%.2f&longitude=%.2f", lat, lon);
+  return std::string("https://api.open-meteo.com/v1/forecast?") + place +
+         "&current=temperature_2m,weather_code,wind_speed_10m"
+         "&hourly=temperature_2m,weather_code,precipitation_probability,wind_speed_10m"
+         "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max"
+         "&forecast_days=7&timezone=auto&timeformat=unixtime";
 }

@@ -34,7 +34,7 @@ TEST_CASE("the screen dims at night until someone touches it") {
 }
 
 TEST_CASE("the animation runs at half speed on battery") {
-  CHECK(frame_interval_ms(false) == 33);
+  CHECK(frame_interval_ms(false) == 5);  // no wait, because the drawing itself takes about 35 ms
   CHECK(frame_interval_ms(true) == 66);
 }
 

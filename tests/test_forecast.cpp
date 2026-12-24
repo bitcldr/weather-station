@@ -147,3 +147,13 @@ TEST_CASE("current reading counts for one hour") {
   CHECK(forecast_now(f, t + 59 * 60)->weather == Weather::Storm);
   CHECK(forecast_now(f, t + 61 * 60)->temp_c == doctest::Approx(2 + 61 / 60.0));
 }
+
+TEST_CASE("forecast: request address") {
+  const std::string url = forecast_url(51.50735, -0.12776);
+  CHECK(url.rfind("https://api.open-meteo.com/v1/forecast?latitude=51.51&longitude=-0.13&current=", 0) == 0);
+  for (const char* part : {"&hourly=temperature_2m,weather_code,precipitation_probability,wind_speed_10m",
+                           "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max",
+                           "&forecast_days=7", "&timezone=auto", "&timeformat=unixtime"})
+    CHECK(url.find(part) != std::string::npos);
+  CHECK(forecast_url(-90, 180).find("latitude=-90.00&longitude=180.00&") != std::string::npos);
+}

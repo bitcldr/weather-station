@@ -36,7 +36,7 @@ int brightness_now(int local_minute, uint32_t ms_since_touch, int normal_pct) {
   return night && ms_since_touch >= kWakeMs ? std::min(normal_pct, kNightPct) : normal_pct;
 }
 
-int frame_interval_ms(bool on_battery) { return on_battery ? 66 : 33; }
+int frame_interval_ms(bool on_battery) { return on_battery ? 66 : 5; }
 
 Point text_shift(int64_t utc) {
   // Walks a 5 x 5 grid row by row, alternating direction, and then the same way back.

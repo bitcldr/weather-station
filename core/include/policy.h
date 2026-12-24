@@ -8,6 +8,7 @@
 int refresh_delay_s(int failures_in_a_row);
 // Percent. Dim from 22:00 to 07:00, except for 15 seconds after a touch.
 int brightness_now(int local_minute, uint32_t ms_since_touch, int normal_pct);
+// The shortest wait between two frames.
 int frame_interval_ms(bool on_battery);
 // Moves still text by one pixel every three minutes, so that it does not burn into the panel.
 Point text_shift(int64_t utc);
