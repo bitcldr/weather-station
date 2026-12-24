@@ -6,6 +6,7 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 
+#include <atomic>
 #include <ctime>
 #include <mutex>
 #include <string>
@@ -24,6 +25,8 @@ std::mutex guard;  // for the three values below
 std::string address;
 std::function<void(const Forecast&)> report;
 uint32_t place = 0;  // counts the changes of the place
+std::atomic<bool> paused{false};
+std::atomic<int> failures{0};
 
 bool request() {
   std::string url;
@@ -41,9 +44,8 @@ bool request() {
 }
 
 void run(void*) {
-  int failures = 0;
   for (;;) {
-    while (link() != Link::Online || !time_valid()) vTaskDelay(pdMS_TO_TICKS(500));
+    while (paused || link() != Link::Online || !time_valid()) vTaskDelay(pdMS_TO_TICKS(500));
     ulTaskNotifyTake(pdTRUE, 0);  // the request below answers all earlier calls
     const bool ok = request();
     failures = ok ? 0 : failures + 1;
@@ -62,8 +64,11 @@ void fetch_start(const Settings& s, std::function<void(const Forecast&)> on_fore
     report = std::move(on_forecast);
     ++place;
   }
+  failures = 0;
+  paused = false;
   if (task) return fetch_now();
-  xTaskCreatePinnedToCore(run, "forecast", 10 * 1024, nullptr, 3, &task, 0);  // the other core draws
+  // The other core draws.
+  if (xTaskCreatePinnedToCore(run, "forecast", 10 * 1024, nullptr, 3, &task, 0) != pdPASS) abort();
   ESP_ERROR_CHECK(esp_event_handler_register(
       IP_EVENT, IP_EVENT_STA_GOT_IP, [](void*, esp_event_base_t, int32_t, void*) { fetch_now(); }, nullptr));
 }
@@ -71,5 +76,13 @@ void fetch_start(const Settings& s, std::function<void(const Forecast&)> on_fore
 void fetch_now() {
   if (task) xTaskNotifyGive(task);
 }
+
+void fetch_pause() {
+  paused = true;
+  const std::lock_guard lock(guard);
+  ++place;
+}
+
+bool fetch_failing() { return failures >= 2; }
 
 }  // namespace net

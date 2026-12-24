@@ -65,7 +65,7 @@ void run(void*) {
 void dns_start() {
   if (alive.exchange(true)) return;
   running = true;
-  xTaskCreatePinnedToCore(run, "dns", 3072, nullptr, 4, nullptr, 0);
+  if (xTaskCreatePinnedToCore(run, "dns", 3072, nullptr, 4, nullptr, 0) != pdPASS) alive = false;  // or dns_stop() waits forever
 }
 void dns_stop() {
   running = false;

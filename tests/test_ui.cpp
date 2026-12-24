@@ -1,11 +1,14 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <cstring>
 
 #include "golden.h"
 #include "hill.h"
 #include "policy.h"
 #include "ui_fixture.h"
+
+LV_FONT_DECLARE(font_urbanist_26)
 
 namespace {
 bool overlap(const lv_area_t& a, const lv_area_t& b) {
@@ -435,6 +438,58 @@ TEST_CASE("settings: brightness, setup and device facts") {
   CHECK(d.t.label("Tap again to confirm"));
   d.tap(240, 250);
   CHECK(d.t.setups == 1);
+}
+
+static const lv_obj_t* find_label(const lv_obj_t* o, const std::string& text) {
+  if (lv_obj_check_type(o, &lv_label_class) && text == lv_label_get_text(o)) return o;
+  for (uint32_t i = 0; i < lv_obj_get_child_count(o); ++i)
+    if (const lv_obj_t* found = find_label(lv_obj_get_child(o, int32_t(i)), text)) return found;
+  return nullptr;
+}
+
+TEST_CASE("settings: a new connection state stays in its place") {
+  Touched d;
+  const auto top = [&](const char* text) {
+    const lv_obj_t* label = find_label(lv_display_get_screen_active(d.t.display), text);
+    REQUIRE(label);
+    lv_area_t a;
+    lv_obj_get_coords(label, &a);
+    return a.y1;
+  };
+  d.open(Screen::Settings);
+  const int link = top("Connected"), city = top("London");
+  d.s.link = Link::Offline;
+  std::strcpy(d.s.settings.city, "Oslo");
+  d.t.wait(d.s, d.now, 40);
+  CHECK(top("No connection") == link);
+  CHECK(top("Oslo") == city);
+}
+
+TEST_CASE("home: no clock before the time zone is known") {
+  AppState s = sample_state(nullptr);
+  TestScreen t;
+  t.show(s, kSummerMorning);
+  CHECK(t.label("--"));
+  CHECK_FALSE(t.label(format_time(kSummerMorning, 0, true)));
+}
+
+TEST_CASE("settings: letters of European city names") {
+  for (uint32_t letter : {0xFCu, 0xF8u, 0xE3u, 0xC5u, 0xDFu, 0xF3u, 0x17Au, 0x159u, 0x130u, 0x15Fu, 0x219u}) {
+    CAPTURE(letter);
+    lv_font_glyph_dsc_t g;
+    CHECK(lv_font_get_glyph_dsc(&font_urbanist_26, &g, letter, 0));
+    CHECK_FALSE(g.is_placeholder);
+  }
+}
+
+TEST_CASE("settings: letters that the font does not have become plain") {
+  Touched d;
+  std::strcpy(d.s.settings.city, "Łódź, Đakovo, Ħamrun, Cēsis, Kuldīgas ģ");
+  d.open(Screen::Settings);
+  CHECK(d.t.label("Lódź, Dakovo, Hamrun, Cēsis, Kuldīgas g"));
+  std::strcpy(d.s.settings.city, "Wrocław");
+  d.t.wait(d.s, d.now, 40);
+  CHECK(d.t.label("Wroclaw"));
 }
 
 TEST_CASE("setup: shows the way into the temporary network") {

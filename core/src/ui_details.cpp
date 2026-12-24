@@ -40,6 +40,17 @@ const char* weekday(int64_t day) {  // day 0 was a Thursday
   return kNames[size_t(day % 7)];
 }
 
+constexpr int kCityLine = 334, kLinkLine = 368;  // in the settings
+
+// Urbanist does not have these letters.
+std::string city_text(std::string city) {
+  constexpr std::pair<const char*, char> kPlain[] = {{"Ł", 'L'}, {"ł", 'l'}, {"Đ", 'D'}, {"đ", 'd'},
+                                                     {"Ħ", 'H'}, {"ħ", 'h'}, {"ģ", 'g'}};
+  for (const auto& [letter, plain] : kPlain)
+    for (size_t at; (at = city.find(letter)) != std::string::npos;) city.replace(at, 2, 1, plain);
+  return city;
+}
+
 const char* link_text(Link link) {
   switch (link) {
     case Link::Connecting: return "Connecting";
@@ -85,8 +96,8 @@ void Details::update(Screen screen, const AppState& s, int64_t utc, uint32_t ms)
     }
   }
   if (screen == Screen::Settings) {
-    if (s.settings.city != std::string(lv_label_get_text(city_))) put(city_, s.settings.city, kMiddle, 356, LV_ALIGN_TOP_MID);
-    if (link_text(s.link) != std::string(lv_label_get_text(link_))) put(link_, link_text(s.link), kMiddle, 394, LV_ALIGN_TOP_MID);
+    if (const auto city = city_text(s.settings.city); city != lv_label_get_text(city_)) put(city_, city, kMiddle, kCityLine, LV_ALIGN_TOP_MID);
+    if (link_text(s.link) != std::string(lv_label_get_text(link_))) put(link_, link_text(s.link), kMiddle, kLinkLine, LV_ALIGN_TOP_MID);
   }
 }
 
@@ -264,8 +275,8 @@ void Details::build_settings(const AppState& s) {
     lv_label_set_text(d.setup_, d.confirm_ ? "Tap again to confirm" : "Set up again");
   }, LV_EVENT_SHORT_CLICKED, this);
 
-  city_ = text(font_urbanist_26, s.settings.city, kMiddle, 334, LV_ALIGN_TOP_MID);
-  link_ = text(font_urbanist_26, link_text(s.link), kMiddle, 368, LV_ALIGN_TOP_MID);
+  city_ = text(font_urbanist_26, city_text(s.settings.city), kMiddle, kCityLine, LV_ALIGN_TOP_MID);
+  link_ = text(font_urbanist_26, link_text(s.link), kMiddle, kLinkLine, LV_ALIGN_TOP_MID);
   color(link_, kQuiet);
   color(text(font_urbanist_26, "Weather data by Open-Meteo.com", kMiddle, 410, LV_ALIGN_TOP_MID), kQuiet);
   color(text(font_urbanist_26, std::string("Version ") + s.version, kMiddle, 444, LV_ALIGN_TOP_MID), kQuiet);

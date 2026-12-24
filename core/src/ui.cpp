@@ -155,7 +155,8 @@ struct Ui::Home {
     put(temp, current ? format_temp(current->temp_c, set.fahrenheit) : "--", kLeft, kTempLine, LV_ALIGN_TOP_LEFT);
     const int wide = width_of(temp);
     arc_shift = float(std::clamp(wide - kTempRoom, 0, kMaxArcShift));
-    put(clock, format_time(utc, offset, set.clock_24h), kRight, kClockLine, LV_ALIGN_TOP_RIGHT);
+    // The forecast brings the time zone. No clock is better than a wrong one.
+    put(clock, s.forecast ? format_time(utc, offset, set.clock_24h) : "", kRight, kClockLine, LV_ALIGN_TOP_RIGHT);
     if (kLeft + wide + kGap > kRight - width_of(clock))
       put(clock, lv_label_get_text(clock), kRight, kBelowTemp, LV_ALIGN_TOP_RIGHT);
     const std::string old = current ? age_label(s.forecast->fetched_at, utc) : "";
@@ -281,7 +282,7 @@ struct Ui::Touch {
   void update(const AppState& s, int64_t utc) {
     time_valid = s.time_valid;
     const int64_t local = utc + (s.forecast ? s.forecast->utc_offset_s : 0);
-    local_minute = s.time_valid ? int((local % 86400 + 86400) % 86400 / 60) : 12 * 60;
+    local_minute = s.time_valid && s.forecast ? int((local % 86400 + 86400) % 86400 / 60) : 12 * 60;
     if (down || screen == Screen::Setup) last = lv_tick_get();  // a dark code cannot be scanned
     if (down && !on_control && !moved() && last - start >= kHoldMs) {
       if (screen == Screen::Home) screen = Screen::Settings;

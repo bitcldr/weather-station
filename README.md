@@ -76,7 +76,7 @@ Tested on 2026-12-24 on the board.
 
 | Test | Result |
 |------|--------|
-| Automatic tests on the Mac | 113 of 113 pass |
+| Automatic tests on the Mac | 117 of 117 pass |
 | Hardware tests on the board | 10 of 10 pass |
 | Speed in the storm scene by day, setup network open | 23.7 fps. The minimum is 20 |
 | Wrong Wi-Fi password | The setup asks again |
@@ -85,7 +85,7 @@ Tested on 2026-12-24 on the board.
 | Server with a wrong certificate | Refused. The next attempts follow after 1, 2, and 4 minutes |
 | Frozen screen | The device restarts after 10 seconds |
 | Home screen matches the mockup | Approved by the owner |
-| Reading distance on the desk | Not tested yet |
+| Temperature and next hours readable on the desk | Confirmed by the owner |
 | Restart without internet | Not tested yet |
 | Dimming at 22:00 | Not tested on the board yet |
 | 24 hours of operation with one router restart | Not tested yet |

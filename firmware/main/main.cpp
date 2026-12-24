@@ -72,6 +72,7 @@ void draw(lv_timer_t* timer) {
   read_power(t);
   state.time_valid = net::time_valid();
   state.link = net::link();
+  if (state.link == Link::Online && net::fetch_failing()) state.link = Link::Offline;  // Wi-Fi without internet
   lv_timer_set_period(timer, uint32_t(frame_interval_ms(state.on_battery)));
   ui->update(state, utc, uint32_t(t / 1000));
 
@@ -128,6 +129,7 @@ void report(int64_t t) {
 
 // Opens the setup, waits for the phone, and applies the result.
 void run_setup(bool was_ready) {
+  net::fetch_pause();
   const net::SetupInfo network = net::portal_start();
   {
     device::DisplayLock lock;
@@ -187,6 +189,7 @@ extern "C" void app_main() {
     if (setup_wanted.exchange(false)) {
       run_setup(ready);
       ready = true;
+      setup_wanted = false;  // from taps while the setup opened
     }
     if (const int64_t utc = internet_time.exchange(0)) device::rtc_write(utc);
     const int64_t t = esp_timer_get_time();

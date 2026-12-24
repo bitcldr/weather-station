@@ -21,6 +21,6 @@ make_font() {  # size weight ranges
   # The converter writes the path of the temporary folder into the file.
   sed -i '' "s|$work/||g" "core/assets/font_urbanist_$1.c"
 }
-make_font 26 600 0x20-0x7E,0xB0,0x2212
+make_font 26 600 0x20-0x7E,0xA0-0x17F,0x218-0x21B,0x2212  # with European letters for city names
 make_font 32 600 0x20-0x7E,0xB0,0x2212
 make_font 128 400 0x2D,0x30-0x39,0xB0,0x2212  # the hyphen is for "--"
