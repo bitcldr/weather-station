@@ -318,7 +318,7 @@ FrameStats frame_stats();                      // average of the last 5 seconds
 }
 ```
 
-- [ ] **Step 1: Install the toolkit.** Clone ESP-IDF v5.5.7 into `~/esp/esp-idf` with submodules, then run `./install.sh esp32s3`. In each terminal, run `. ~/esp/esp-idf/export.sh`. Expected: `idf.py --version` shows v5.5.7.
+- [ ] **Step 1: Install the toolkit.** The owner wants the toolkit inside the project, ignored by git. Make a shallow clone of ESP-IDF v5.5.7 with shallow submodules in `esp/esp-idf`. Set `IDF_TOOLS_PATH` to `<project>/esp/tools`, so that the compilers do not go to `~/.espressif`. Run `./install.sh esp32s3`. In each terminal, set the same variable and run `. esp/esp-idf/export.sh`. Expected: `idf.py --version` shows v5.5.7.
 
 - [ ] **Step 2: Create the firmware project.** Start from the memory and flash values in Waveshare's example `examples/esp-idf/02_lvgl_demo_v9/sdkconfig.defaults`: 240 MHz, octal PSRAM at 80 MHz, 64 KB data cache, `CONFIG_COMPILER_OPTIMIZATION_PERF`. Leave out all LVGL demos. Partitions: `nvs` 64 KB, `phy_init` 4 KB, `factory` 8 MB. Pin the board package to 2.0.2 and LVGL to 9.6.1.
 
