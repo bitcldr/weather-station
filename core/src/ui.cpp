@@ -18,7 +18,7 @@ LV_FONT_DECLARE(font_urbanist_128)
 namespace {
 
 constexpr int kLeft = 30, kRight = 448, kGap = 12;
-constexpr int kClockLine = 64, kTempLine = 136, kBelowTemp = 176, kHourLine = 447;
+constexpr int kClockLine = 64, kTempLine = 136, kBelowTemp = 176, kHourLine = 455;
 constexpr int kStripTop = 411;  // behind the hours
 constexpr int kTempRoom = 230, kMaxArcShift = 40;  // a wider temperature pushes the sun aside
 constexpr uint32_t kFadeMs = 2000;

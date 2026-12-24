@@ -102,10 +102,12 @@ TEST_CASE("home: the hours stand on a light strip that reaches three edges") {
   CHECK(top - shift <= 416);
   for (int x : {0, 240, 479}) CHECK(green(x, 479) > dark + 12);
   for (int x : {0, 479}) CHECK(green(x, top + 2) > dark + 12);
-  // 26 px letters are 19 px high and stand on the baseline.
-  const int baseline = area_of(t.label("Now")).y1 + lv_font_get_line_height(&font_urbanist_26) - font_urbanist_26.base_line;
-  CHECK(baseline - 19 - top >= 14);
-  CHECK(baseline - shift <= 450);
+  int first = 480, last = 0;  // rows with white letters
+  for (int y = top; y < 480; ++y)
+    for (int x = 0; x < 480; ++x)
+      if (green(x, y) > 235) first = std::min(first, y), last = std::max(last, y);
+  CHECK(last - first >= 16);
+  CHECK(std::abs((first - top) - (479 - last)) <= 3);  // the shift against burn-in is up to 2
   // The lowest temperature stands on its baseline 38 px below the hill.
   const Hill hill = Hill::build(&f, night);
   CHECK(hill.y(413) == doctest::Approx(Hill::kBottom).epsilon(0.01));
