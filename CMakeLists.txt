@@ -8,7 +8,11 @@ endif()
 cmake_policy(SET CMP0135 NEW)
 include(FetchContent)
 FetchContent_Declare(doctest URL https://github.com/doctest/doctest/archive/refs/tags/v2.4.12.tar.gz)
-FetchContent_MakeAvailable(doctest)
+FetchContent_Declare(cjson_src URL https://github.com/DaveGamble/cJSON/archive/refs/tags/v1.7.19.tar.gz
+  SOURCE_SUBDIR none)  # only two files are needed, not its own build
+FetchContent_MakeAvailable(doctest cjson_src)
+add_library(cjson STATIC ${cjson_src_SOURCE_DIR}/cJSON.c)
+target_include_directories(cjson SYSTEM PUBLIC ${cjson_src_SOURCE_DIR})
 
 add_subdirectory(core)
 
