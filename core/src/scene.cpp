@@ -4,6 +4,8 @@
 #include <cmath>
 #include <cstring>
 
+#include "house.h"
+
 namespace {
 
 constexpr float kTau = 6.2831853f;
@@ -73,6 +75,8 @@ ScenePalette mix(const ScenePalette& a, const ScenePalette& b, float f) {
   return r;
 }
 
+constexpr float kHouseX = 66, kHouseScale = 1.12f;  // the scale of the exported pictures
+
 constexpr float kHorizon = 330;  // low enough to hide the sun behind the mountains
 Point arc_point(float arc, float height) {
   return {165 + arc * 265, kHorizon - std::sin(arc * kTau / 2) * height};
@@ -111,6 +115,9 @@ struct Scene::Frame {
   float shot;  // 0..1 while a shooting star is visible, else -1
   float flash;  // strength of the lightning, 0 when dark
   float fog_x[5], fog_alpha;
+  float ground;  // height of the ground under the house
+  Point smoke[6];
+  float smoke_radius[6], smoke_alpha[6];
   Point drop[kRain];  // filled only while it rains, like the flakes while it snows
   Point flake[90];
 };
@@ -270,6 +277,23 @@ void Scene::draw_backdrop(const SceneInput& in) {
     front_[x] = int16_t(y[x]);
     skyline_[x] = int16_t(std::min(top[x], y[x]));
   }
+
+  const int hx = int(kHouseX) - kHouseGroundX, hy = int(f_->ground) - kHouseGroundY;
+  const float night = p.night, snow = look.snow;
+  if (snow < 1) {
+    if (night < 1) c.sprite(kHouseDay, hx, hy);
+    c.sprite(kHouseNight, hx, hy, alpha(night));
+  }
+  if (night < 1) c.sprite(kHouseSnowDay, hx, hy, alpha(snow));
+  c.sprite(kHouseSnowNight, hx, hy, alpha(snow * night));
+  // Clouds and fog pass behind the house, so its outline counts as land.
+  for (int x = std::max(hx, 0); x < hx + kHouseDay.w; ++x)
+    for (int row = 0; row < kHouseGroundY; ++row)
+      if (kHouseDay.alpha[row * kHouseDay.w + x - hx] > 127) {
+        front_[size_t(x)] = std::min(front_[size_t(x)], int16_t(hy + row));
+        skyline_[size_t(x)] = std::min(skyline_[size_t(x)], int16_t(hy + row));
+        break;
+      }
   front_top_ = *std::min_element(front_.begin(), front_.end());
   skyline_top_ = *std::min_element(skyline_.begin(), skyline_.end());
 }
@@ -342,6 +366,16 @@ void Scene::prepare(const SceneInput& in) {
                     std::fmod(d.y + cycle(ms, 36 * d.speed, 490), 490.f)};
     }
 
+  f.ground = in.hill->y(kHouseX) - 1;
+  for (int i = 0; i < 6; ++i) {
+    const float age = std::fmod(cycle(ms, .11f, 1) + i / 6.f, 1.f);
+    const float drift = std::sin(cycle(ms, .9f, kTau) + i * 2) * 2.4f * age;
+    f.smoke[i] = {kHouseX + (14 + age * 24 + drift) * kHouseScale,
+                  f.ground - (70 + age * 38) * kHouseScale};
+    f.smoke_radius[i] = (2.4f + age * 7) * kHouseScale;
+    f.smoke_alpha[i] = .34f * (1 - age) * unit(age * 6);
+  }
+
   if (backdrop_is_old(in)) {
     draw_backdrop(in);
     drawn_ = in;
@@ -396,6 +430,9 @@ void Scene::draw(uint16_t* rows, int y0, int count) const {
     }
   }
   c.clip_skyline(nullptr, 0);
+
+  for (int i = 0; i < 6; ++i)
+    c.circle(f.smoke[i].x, f.smoke[i].y, f.smoke_radius[i], kWhite, alpha(f.smoke_alpha[i]));
 
   if (look.rain > 0)
     for (size_t i = 0; i < kRain; ++i) {

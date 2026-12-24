@@ -240,3 +240,46 @@ TEST_CASE("rain and snow fall over the whole screen") {
     for (int quarter : moved) CHECK(quarter > 100);
   }
 }
+
+namespace {
+int near_house(const SceneInput& in, Rgb want, int tolerance, int y_from, int y_to) {
+  const auto px = draw(in);
+  const int ground = int(in.hill->y(66));
+  std::vector<uint16_t> area;
+  for (int y = ground + y_from; y < ground + y_to; ++y)
+    for (int x = 20; x <= 112; ++x) area.push_back(px[size_t(y * 480 + x)]);
+  return count_near(area, want, tolerance);
+}
+}  // namespace
+
+TEST_CASE("the house looks right by day, by night and in snow") {
+  const Rgb roof = rgb(0xb8473a), window = rgb(0xffd778);
+  CHECK(near_house(input(Weather::Clear, true, 0.5f), roof, 24, -70, 0) > 700);
+  CHECK(near_house(input(Weather::Clear, true, 0.5f), window, 24, -70, 0) < 20);
+  CHECK(near_house(input(Weather::Clear, false, 0.5f), window, 24, -70, 0) > 60);
+  CHECK(near_house(input(Weather::Snow, true, 0.5f), roof, 24, -70, -34) < 60);
+  CHECK(near_house(input(Weather::Snow, true, 0.5f), rgb(0xf7fbff), 12, -70, -30) > 700);
+  CHECK(near_house(input(Weather::Snow, false, 0.5f), window, 24, -70, 0) > 60);
+}
+
+TEST_CASE("clouds and fog pass behind the house") {
+  for (Weather w : {Weather::Cloudy, Weather::Fog}) {
+    const auto roof_pixel = [&](uint32_t ms) {
+      const auto px = draw(input(w, true, 0.5f, 0.4, ms));
+      return px[size_t((int(sample_hill().y(66)) - 45) * 480 + 70)];
+    };
+    const uint16_t first = roof_pixel(0);
+    for (uint32_t s = 5; s < 140; s += 5) CHECK(roof_pixel(s * 1000) == first);
+  }
+}
+
+TEST_CASE("smoke rises from the chimney") {
+  Scene s;
+  const auto a = draw_with(s, input(Weather::Clear, true, 0.5f, 0.4, 20000));
+  const auto b = draw_with(s, input(Weather::Clear, true, 0.5f, 0.4, 21000));
+  const int roof = int(sample_hill().y(66)) - 80;
+  int changed = 0;
+  for (int y = roof - 35; y < roof; ++y)
+    for (int x = 75; x < 115; ++x) changed += a[size_t(y * 480 + x)] != b[size_t(y * 480 + x)];
+  CHECK(changed > 150);
+}
