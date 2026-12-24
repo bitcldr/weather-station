@@ -6,3 +6,4 @@ sdkconfig.old
 .DS_Store
 esp/
 build-asan/
+.cache/
