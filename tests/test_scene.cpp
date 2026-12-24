@@ -313,3 +313,27 @@ TEST_CASE("white text stays readable when clouds pass behind it") {
     CHECK(worst_clock < (snow ? 250 : 20));
   }
 }
+
+// The dark layer behind the details costs too much on the board, so the scene itself turns dark.
+TEST_CASE("a shaded scene looks like a scene behind a dark layer") {
+  for (int w = 0; w < 6; ++w)
+    for (bool day : {true, false}) {
+      CAPTURE(w);
+      CAPTURE(day);
+      SceneInput in = input(Weather(w), day, .4f, .4, 14100);  // while the lightning flashes
+      std::vector<uint16_t> want = draw(in);
+      Canvas(want.data(), 480, 480).vertical_tint(0, 480, kSceneShade, {{0.f, .7f}, {1.f, .7f}});
+      in.shade = .7f;
+      const std::vector<uint16_t> got = draw(in);
+      double sum = 0;
+      int far = 0;
+      for (size_t i = 0; i < got.size(); ++i) {
+        const Rgb a = from_565(got[i]), b = from_565(want[i]);
+        const int d = std::max({std::abs(a.r - b.r), std::abs(a.g - b.g), std::abs(a.b - b.b)});
+        sum += d;
+        far += d > 20;
+      }
+      CHECK(sum / double(got.size()) < 6);  // one step of a 5-bit channel is 8
+      CHECK(far < 100);
+    }
+}

@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "golden.h"
+#include "hill.h"
 #include "policy.h"
 #include "ui_fixture.h"
 
@@ -212,4 +213,248 @@ TEST_CASE("home: nothing is painted behind the scene") {
   waiting.time_valid = false;  // without the scene, the plain background is needed
   t.show(waiting, kSummerMorning);
   CHECK(painted > 0);
+}
+
+namespace {
+struct Touched {  // a home screen that was not touched for 20 seconds
+  Forecast f;
+  AppState s;
+  int64_t now;
+  TestScreen t;
+  explicit Touched(int64_t at = kSummerMorning, int hours = 168)
+      : f(sample_forecast(at, Weather::Cloudy, hours)), s(sample_state(&f)), now(at) {
+    t.wait(s, now, 20000);
+  }
+  void tap(int x, int y) { t.tap(s, now, x, y); }
+  void swipe(lv_point_t a, lv_point_t b) { t.swipe(s, now, a, b); }
+  void open(Screen screen) {
+    t.ui->show(screen);
+    t.wait(s, now, 1000);
+  }
+};
+}  // namespace
+
+TEST_CASE("touch: the sky and the hill open their details") {
+  Touched d;
+  CHECK(d.t.ui->screen() == Screen::Home);
+  d.tap(240, 150);
+  CHECK(d.t.ui->screen() == Screen::SunMoon);
+  CHECK(d.t.label("Sunrise 04:43"));
+  CHECK_FALSE(d.t.label("23°"));  // the home text makes room
+  d.tap(240, 150);
+  CHECK(d.t.ui->screen() == Screen::Home);
+  CHECK(d.t.label("23°"));
+  CHECK(d.t.count("Sunrise") == 0);
+  const float hill = Hill::build(&d.f, d.now).y(240);
+  d.tap(240, int(hill) + 30);
+  CHECK(d.t.ui->screen() == Screen::Hourly);
+}
+
+TEST_CASE("touch: swipe up for the week and down for home") {
+  Touched d;
+  d.swipe({240, 400}, {240, 200});
+  CHECK(d.t.ui->screen() == Screen::Week);
+  d.swipe({240, 200}, {240, 400});
+  CHECK(d.t.ui->screen() == Screen::Home);
+  d.swipe({100, 200}, {380, 210});  // sideways means nothing here
+  CHECK(d.t.ui->screen() == Screen::Home);
+}
+
+TEST_CASE("touch: hold for three seconds opens the settings") {
+  Touched d;
+  d.t.press(d.s, d.now, 240, 150, 2500);
+  CHECK(d.t.ui->screen() == Screen::Home);
+  d.t.press(d.s, d.now, 240, 150, 600);
+  CHECK(d.t.ui->screen() == Screen::Settings);
+  d.t.release(d.s, d.now);
+  CHECK(d.t.ui->screen() == Screen::Settings);
+  d.t.press(d.s, d.now, 240, 440, 3500);  // a second hold does nothing and is no tap
+  d.t.release(d.s, d.now);
+  CHECK(d.t.ui->screen() == Screen::Settings);
+  d.tap(240, 30);
+  CHECK(d.t.ui->screen() == Screen::Home);
+}
+
+TEST_CASE("touch: a hold also works when no touch events arrive in between") {
+  Touched d;
+  d.t.press(d.s, d.now, 240, 150, 40);
+  for (int i = 0; i < 160; ++i) {
+    lv_tick_inc(20);
+    d.t.ui->update(d.s, d.now, 50000 + uint32_t(i) * 20);
+  }
+  CHECK(d.t.ui->screen() == Screen::Settings);
+}
+
+TEST_CASE("touch: details close after 30 seconds without a touch") {
+  Touched d;
+  d.tap(240, 150);
+  d.t.wait(d.s, d.now, 29000);
+  CHECK(d.t.ui->screen() == Screen::SunMoon);
+  d.swipe({100, 200}, {380, 210});
+  CHECK(d.t.ui->ms_since_touch() < 200);
+  d.t.wait(d.s, d.now, 29000);
+  CHECK(d.t.ui->screen() == Screen::SunMoon);
+  d.t.wait(d.s, d.now, 1100);
+  CHECK(d.t.ui->screen() == Screen::Home);
+}
+
+TEST_CASE("touch: a screen that the program opens also stays for 30 seconds") {
+  Touched d;
+  d.t.wait(d.s, d.now, 20000);
+  d.open(Screen::Week);
+  CHECK(d.t.ui->screen() == Screen::Week);
+}
+
+TEST_CASE("touch: the first touch on a dimmed screen only wakes it") {
+  Touched d(kSummerMorning + 13 * 3600 + 20 * 60);  // 23:00
+  d.tap(240, 150);
+  CHECK(d.t.ui->screen() == Screen::Home);
+  CHECK(d.t.ui->ms_since_touch() < 200);
+  d.tap(240, 150);
+  CHECK(d.t.ui->screen() == Screen::SunMoon);
+}
+
+TEST_CASE("details: only settings open while the time is unknown") {
+  Touched d;
+  d.s.time_valid = false;
+  d.t.wait(d.s, 0, 100);
+  d.t.tap(d.s, 0, 240, 150);
+  d.t.swipe(d.s, 0, {240, 400}, {240, 200});
+  CHECK(d.t.ui->screen() == Screen::Home);
+  d.t.press(d.s, 0, 240, 150, 3200);
+  d.t.release(d.s, 0);
+  CHECK(d.t.ui->screen() == Screen::Settings);
+  CHECK(d.t.label("Settings"));
+  CHECK_FALSE(d.t.label("Getting the time"));
+}
+
+TEST_CASE("details: hourly shows 24 hours, or what is left") {
+  Touched d;
+  d.open(Screen::Hourly);
+  CHECK(d.t.label("09:00"));
+  CHECK(d.t.count(":00") == 24);
+  CHECK(d.t.count("20%") == 24);
+  const int before = area_of(d.t.label("13:00")).x1;
+  d.swipe({400, 240}, {210, 240});
+  CHECK(d.t.ui->screen() == Screen::Hourly);
+  d.t.wait(d.s, d.now, 1000);
+  REQUIRE(d.t.label("13:00"));
+  CHECK(area_of(d.t.label("13:00")).x1 < before - 100);
+
+  Touched few(kSummerMorning, 8);  // the list starts three hours ago
+  few.open(Screen::Hourly);
+  CHECK(few.t.count(":00") == 5);
+}
+
+TEST_CASE("details: closing a list that still glides is safe") {
+  Touched d;
+  d.open(Screen::Hourly);
+  for (int x = 460; x > 60; x -= 100) d.t.press(d.s, d.now, x, 240, 20);
+  d.t.pressed = false;
+  d.t.wait(d.s, d.now, 20);
+  d.t.ui->show(Screen::Home);
+  for (uint32_t ms = 50000; ms < 51000; ms += 100) {
+    d.t.wait(d.s, d.now, 100);
+    d.t.show(d.s, d.now, ms);
+  }
+  CHECK(d.t.label("23°"));
+}
+
+TEST_CASE("details: wind and temperature follow the unit") {
+  Touched d;
+  d.f.hours[3].wind_kmh = 16.1f;
+  d.open(Screen::Hourly);
+  CHECK(d.t.label("16"));
+  CHECK(d.t.label("Wind km/h"));
+  d.s.settings.fahrenheit = true;
+  d.t.wait(d.s, d.now, 40);
+  CHECK(d.t.label("10"));
+  CHECK(d.t.label("Wind mph"));
+  CHECK(d.t.label("72°"));
+}
+
+TEST_CASE("details: week shows the days that are left") {
+  Touched d;
+  d.open(Screen::Week);
+  for (const char* name : {"Today", "Monday", "Saturday"}) CHECK(d.t.label(name));
+  CHECK(d.t.label("26°"));
+  CHECK(d.t.label("16°"));
+  d.f.day_count = 3;
+  d.f.fetched_at += 1;
+  d.t.wait(d.s, d.now, 40);
+  CHECK(d.t.count("day") == 3);
+  d.now += 86400;  // no new forecast since yesterday
+  d.t.wait(d.s, d.now, 40);
+  CHECK(d.t.count("day") == 2);
+  CHECK(d.t.label("Today"));
+  CHECK_FALSE(d.t.label("Monday"));
+}
+
+TEST_CASE("details: a message replaces a missing forecast") {
+  for (Screen screen : {Screen::Hourly, Screen::Week}) {
+    Touched d;
+    d.s.forecast = nullptr;
+    d.open(screen);
+    CHECK(d.t.label("No forecast yet. It appears after the device connects."));
+  }
+}
+
+TEST_CASE("details: sun and moon at a pole") {
+  Touched d(1798113600);  // 2026-12-24 12:00 UTC
+  d.s.settings.lat = 69.65, d.s.settings.lon = 18.96;
+  d.open(Screen::SunMoon);
+  CHECK(d.t.label("The sun does not rise today"));
+  CHECK(d.t.label("Full moon"));
+  CHECK(d.t.count("Illumination") == 1);
+  CHECK(d.t.count("Next full moon 24 Dec") + d.t.count("Next full moon 22 Jan") == 1);
+  d.now = kSummerMorning;
+  d.t.wait(d.s, d.now, 40);
+  CHECK(d.t.label("The sun does not set today"));
+}
+
+TEST_CASE("settings: brightness, setup and device facts") {
+  Touched d;
+  d.open(Screen::Settings);
+  CHECK(d.t.label("London"));
+  CHECK(d.t.label("Connected"));
+  CHECK(d.t.label("Version 1.2.3"));
+  CHECK(d.t.label("80%"));
+  CHECK(d.t.brightness.empty());
+  d.swipe({350, 172}, {150, 172});
+  REQUIRE_FALSE(d.t.brightness.empty());
+  CHECK(d.t.brightness.back() >= 10);
+  CHECK(d.t.brightness.back() < 60);
+  d.swipe({350, 172}, {5, 172});
+  CHECK(d.t.brightness.back() == 10);
+  CHECK(d.t.label("10%"));
+  CHECK(d.t.ui->screen() == Screen::Settings);
+
+  d.tap(240, 250);
+  CHECK(d.t.setups == 0);
+  CHECK(d.t.label("Tap again to confirm"));
+  d.tap(240, 250);
+  CHECK(d.t.setups == 1);
+}
+
+TEST_CASE("details: golden pictures") {
+  struct { const char* name; Screen screen; int64_t now; Weather w; bool us; } shots[] = {
+      {"detail_sun_moon", Screen::SunMoon, kSummerMorning + 3 * 86400, Weather::Clear, false},
+      {"detail_hourly", Screen::Hourly, kSummerMorning, Weather::Rain, false},
+      {"detail_hourly_us", Screen::Hourly, kSummerMorning + 14 * 3600, Weather::Clear, true},
+      {"detail_week", Screen::Week, kSummerMorning, Weather::Cloudy, false},
+      {"detail_settings", Screen::Settings, kSummerMorning, Weather::Snow, false}};
+  for (const auto& k : shots) {
+    CAPTURE(k.name);
+    Forecast f = sample_forecast(k.now, k.w);
+    constexpr Weather kMix[] = {Weather::Clear, Weather::Cloudy, Weather::Rain, Weather::Storm, Weather::Snow, Weather::Fog};
+    for (int i = 0; i < 7; ++i) f.days[size_t(i)].weather = kMix[i % 6];
+    AppState s = sample_state(&f);
+    s.settings.fahrenheit = k.us;
+    s.settings.clock_24h = !k.us;
+    TestScreen t;
+    t.ui->show(k.screen);
+    t.show(s, k.now, 20000);
+    t.show(s, k.now, 21000);
+    CHECK(golden_difference(k.name, t.px.data()) < 1.5);
+  }
 }

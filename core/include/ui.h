@@ -1,18 +1,34 @@
 #pragma once
 #include <lvgl.h>
 
+#include <functional>
 #include <memory>
 
 #include "app_state.h"
 
+class Details;
+
+enum class Screen : uint8_t { Home, SunMoon, Hourly, Week, Settings };
+
+struct UiActions {
+  std::function<void(uint8_t)> set_brightness;  // percent, often called while the slider moves
+  std::function<void()> start_setup;
+};
+
 // All screens of the weather station.
 class Ui {
  public:
-  explicit Ui(lv_obj_t* root);
+  Ui(lv_obj_t* root, UiActions actions);
   ~Ui();
   void update(const AppState& s, int64_t utc, uint32_t anim_ms);  // once per frame
+  void show(Screen s);
+  Screen screen() const;
+  uint32_t ms_since_touch() const;
 
  private:
   struct Home;
+  struct Touch;
   std::unique_ptr<Home> home_;
+  std::unique_ptr<Details> details_;
+  std::unique_ptr<Touch> touch_;
 };

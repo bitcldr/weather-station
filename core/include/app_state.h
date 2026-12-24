@@ -19,4 +19,5 @@ struct AppState {
   Link link;
   bool on_battery;
   uint8_t battery_pct;
+  const char* version = "";  // of this software
 };

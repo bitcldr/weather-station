@@ -41,3 +41,16 @@ Measured on 2026-12-24 with the house, the text, and the weather icons, but with
 | Rain | 26.7 | 25.2 |
 | Snow | 24.7 | 25.9 |
 | Storm | 24.2 | not measured |
+
+## With a detail screen open
+
+Measured on 2026-12-24 in the storm, by day. The first version put a dark layer over the whole
+picture. That blends every pixel once more in each frame, and "sun and moon" reached only 13.9 fps.
+Now the scene uses dark colors itself.
+
+| Screen | Speed (fps) |
+|--------|-------------|
+| Sun and moon | 26.3 |
+| Hourly | 21.1 |
+| Week | 21.4 |
+| Settings | 24.8 |

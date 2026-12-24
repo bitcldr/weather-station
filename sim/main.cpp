@@ -1,6 +1,7 @@
 // The weather station in a window on the Mac.
 // Left/right: 15 minutes. 1-6: weather. M: next day. P: play a day.
 // F: Fahrenheit and 12-hour time. B: battery. O: no forecast.
+// The mouse is the finger: tap, swipe up or down, or hold for 3 seconds.
 #include <SDL2/SDL.h>
 #include <lvgl.h>
 
@@ -17,6 +18,7 @@ constexpr double kLat = 51.5, kLon = -0.12;  // a sample place, not the owner's
 struct Sim {
   int64_t utc = std::time(nullptr);
   Weather weather = Weather::Clear;
+  uint8_t brightness = 80;
   bool play = false, quit = false, us = false, battery = false, offline = false;
 } sim;
 
@@ -31,6 +33,10 @@ Forecast sample_forecast(int64_t now) {
     const float temp = 18 + 5 * std::cos(float((t % 86400) / 3600.0 - 15) * 0.2618f);
     f.hours[size_t(i)] = {t, temp, 12, 20, sim.weather};
   }
+  f.day_count = 7;
+  for (int i = 0; i < 7; ++i)
+    f.days[size_t(i)] = {now / 86400 * 86400 + i * 86400LL, float(21 + i % 4), float(11 + i % 3), 20,
+                         Weather((int(sim.weather) + i) % 6)};
   f.current.temp_c = forecast_at(f, now)->temp_c;
   return f;
 }
@@ -61,7 +67,7 @@ int main() {
   lv_sdl_mouse_create();
   SDL_AddEventWatch(on_event, nullptr);
 
-  Ui ui(lv_screen_active());
+  Ui ui(lv_screen_active(), {[](uint8_t v) { sim.brightness = v; }, [] { SDL_Log("Setup starts"); }});
   uint32_t last = SDL_GetTicks();
   while (!sim.quit) {
     const uint32_t now = SDL_GetTicks();
@@ -69,12 +75,13 @@ int main() {
     last = now;
     const Forecast forecast = sample_forecast(sim.utc);
     AppState state{};
-    state.settings = {"London", kLat, kLon, sim.us, !sim.us, 80};
+    state.settings = {"London", kLat, kLon, sim.us, !sim.us, sim.brightness};
     state.forecast = sim.offline ? nullptr : &forecast;
     state.time_valid = true;
     state.link = sim.offline ? Link::Offline : Link::Online;
     state.on_battery = sim.battery;
     state.battery_pct = 70;
+    state.version = "simulator";
     ui.update(state, sim.utc, now);
     lv_timer_handler();
     SDL_Delay(8);

@@ -1,4 +1,5 @@
-// Shows the home screen with a sample forecast and prints the frame rate.
+// Shows all screens with a sample forecast and prints the frame rate.
+#include <esp_app_desc.h>
 #include <esp_heap_caps.h>
 #include <esp_log.h>
 #include <esp_timer.h>
@@ -7,6 +8,7 @@
 
 #include "display.h"
 #include "forecast.h"
+#include "policy.h"
 #include "ui.h"
 
 namespace {
@@ -27,12 +29,21 @@ void fill_forecast(int64_t now, Weather w) {
   forecast.hour_count = 48;
   for (int i = 0; i < 48; ++i)
     forecast.hours[i] = {now / 3600 * 3600 + (i - 3) * 3600LL, kTemps[i % 16], 12, 20, w};
+  forecast.day_count = 7;
+  for (int i = 0; i < 7; ++i)
+    forecast.days[i] = {now / 86400 * 86400 + i * 86400LL, float(21 + i % 4), float(11 + i % 3), 20,
+                        Weather((int(w) + i) % 6)};
   forecast.current = {now, 23, 12, 20, w};
 }
 
 void draw(lv_timer_t*) {
   const int64_t t = esp_timer_get_time();
-  ui->update(state, start + t / 1000000, uint32_t(t / 1000));
+  const int64_t utc = start + t / 1000000;
+  ui->update(state, utc, uint32_t(t / 1000));
+  static int shown = -1;
+  const int minute = int((utc + forecast.utc_offset_s) % 86400 / 60);
+  if (const int now = brightness_now(minute, ui->ms_since_touch(), state.settings.brightness); now != shown)
+    device::display_brightness(shown = now);
   device::frame_rendered(float(esp_timer_get_time() - t) / 1000);
 }
 
@@ -41,10 +52,12 @@ void draw(lv_timer_t*) {
 extern "C" void app_main() {
   fill_forecast(start, Weather::Clear);
   device::display_start();
-  device::display_brightness(60);
   {
     device::DisplayLock lock;
-    ui = new Ui(lv_screen_active());
+    state.version = esp_app_get_description()->version;
+    state.settings.brightness = 60;
+    ui = new Ui(lv_screen_active(), {[](uint8_t v) { state.settings.brightness = v; },
+                                     [] { ESP_LOGI("ui", "setup starts"); }});
     lv_timer_create(draw, 5, nullptr);  // as fast as possible
   }
   for (int i = 0;; i = (i + 1) % 12) {

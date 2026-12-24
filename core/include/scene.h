@@ -9,6 +9,8 @@
 #include "gfx.h"
 #include "hill.h"
 
+constexpr Rgb kSceneShade = rgb(0x0c183a);
+
 struct SceneInput {
   astro::SkyState sky;
   double moon_phase;
@@ -19,6 +21,7 @@ struct SceneInput {
   const Hill* hill;
   float arc_shift = 0;  // moves the sun and moon right, away from a long temperature
   int text_right = 0, text_bottom = 0;  // clouds turn faint in the corner behind white text
+  float shade = 0;  // 0..1, how much of kSceneShade covers the scene behind other text
 };
 
 struct ScenePalette {
@@ -48,7 +51,7 @@ class Scene {
   static Look look_of(Weather w, bool day);
   static CloudShape make_cloud(float scale);
   void make_stamps();
-  void dot(Canvas& c, Point p, float radius, uint8_t alpha) const;
+  void dot(Canvas& c, Point p, float radius, Rgb color, uint8_t alpha) const;
   bool backdrop_is_old(const SceneInput& in) const;
   void draw_backdrop(const SceneInput& in);
 

@@ -30,6 +30,7 @@ lv_obj_t* scene_view_create(lv_obj_t* parent, const Scene* scene) {
   lv_obj_remove_style_all(view);
   lv_obj_set_size(view, Scene::kSize, Scene::kSize);
   lv_obj_set_scrollable(view, false);
+  lv_obj_set_clickable(view, false);
   void* user = const_cast<Scene*>(scene);
   lv_obj_add_event_cb(view, cover, lv_event_code_t(LV_EVENT_COVER_CHECK | LV_EVENT_PREPROCESS), nullptr);
   lv_obj_add_event_cb(view, draw, LV_EVENT_DRAW_MAIN, user);
