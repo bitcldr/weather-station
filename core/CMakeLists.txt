@@ -1,0 +1,8 @@
+file(GLOB CORE_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_LIST_DIR}/src/*.cpp)
+if(ESP_PLATFORM)
+  idf_component_register(SRCS ${CORE_SOURCES} INCLUDE_DIRS include)
+else()
+  add_library(core STATIC ${CORE_SOURCES})
+  target_include_directories(core PUBLIC include)
+  target_compile_options(core PRIVATE -Wall -Wextra -Werror)
+endif()
