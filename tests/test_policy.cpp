@@ -84,6 +84,11 @@ TEST_CASE("clock times") {
   CHECK(format_time(kMidnight, -5 * 3600, false) == "7:00 PM");
   CHECK(format_time(0, -3600, true) == "23:00");  // before 1970, as with an unset clock
   CHECK(format_hour(kMidnight + 15 * 3600, 0, true) == "15:00");
+  constexpr int64_t kSunday = 1782031200;  // 2026-06-21 08:40 UTC
+  CHECK(format_date(kSunday, 0) == "Sun 21 Jun");
+  CHECK(format_date(kSunday + 15 * 3600, 3600) == "Mon 22 Jun");  // 23:40 UTC is already the next day
+  CHECK(format_date(kSunday, -9 * 3600) == "Sat 20 Jun");
+  CHECK(format_date(0, -3600) == "Wed 31 Dec");  // before 1970, as with an unset clock
   CHECK(format_hour(kMidnight + 15 * 3600, 0, false) == "3 PM");
   CHECK(format_hour(kMidnight, 0, false) == "12 AM");
 }

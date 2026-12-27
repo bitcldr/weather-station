@@ -4,7 +4,6 @@
 #include <cmath>
 
 #include "astro.h"
-#include "calendar.h"
 #include "icons.h"
 #include "policy.h"
 #include "scene.h"
@@ -28,12 +27,7 @@ int64_t local_day(int64_t utc, int32_t offset) {
   return t >= 0 ? t / kDaySeconds : (t - kDaySeconds + 1) / kDaySeconds;
 }
 
-std::string date(int64_t utc, int32_t offset) {  // such as "24 Jan"
-  static const char* const kMonths[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
-                                        "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
-  const DateTime d = to_date_time(utc + offset);
-  return std::to_string(d.day) + " " + kMonths[d.month - 1];
-}
+std::string date(int64_t utc, int32_t offset) { return format_date(utc, offset).substr(4); }  // such as "24 Jan"
 
 const char* weekday(int64_t day) {  // day 0 was a Thursday
   static const char* const kNames[] = {"Thursday", "Friday", "Saturday", "Sunday", "Monday", "Tuesday", "Wednesday"};

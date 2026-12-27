@@ -38,6 +38,21 @@ TEST_CASE("home: time, temperature and three later hours") {
   CHECK(t.label("26°"));
 }
 
+TEST_CASE("home: the date stands above the time") {
+  const Forecast f = sample_forecast(kSummerMorning);
+  TestScreen t;
+  t.show(sample_state(&f), kSummerMorning);
+  const auto *date = t.label("Sun 21 Jun"), *clock = t.label("09:40");
+  REQUIRE(date);
+  REQUIRE(clock);
+  CHECK(area_of(date).x2 == area_of(clock).x2);
+  CHECK(area_of(date).y1 < area_of(clock).y1);
+  CHECK_FALSE(overlap(area_of(date), area_of(t.label("23°"))));
+  AppState s = sample_state(nullptr);  // the time zone is unknown, so the date can be wrong
+  t.show(s, kSummerMorning);
+  CHECK_FALSE(t.label("Sun 21 Jun"));
+}
+
 TEST_CASE("home: long temperatures stay clear of the clock and the edges") {
   struct { float c; bool f; const char* text; } cases[] = {
       {-40, false, "\u221240°"}, {40, true, "104°"}, {-75.6f, true, "\u2212104°"}};
@@ -61,6 +76,16 @@ TEST_CASE("home: long temperatures stay clear of the clock and the edges") {
       CHECK(area_of(temp).x2 <= 456);
       CHECK(area_of(clock).x2 <= 456);
       CHECK_FALSE(overlap(area_of(temp), area_of(clock)));
+      const auto* date = t.label("Sun 21 Jun");
+      REQUIRE(date);
+      CHECK_FALSE(overlap(area_of(temp), area_of(date)));
+      CHECK(area_of(date).y1 < area_of(clock).y1);
+      const auto usb = t.px;
+      s.on_battery = true;
+      t.show(s, late);
+      const lv_area_t a = area_of(temp), d = area_of(date);
+      CHECK(differing(usb, t.px, d.x1 - 52, d.y1, d.x1 - 4, d.y2) > 150);
+      CHECK(differing(usb, t.px, a.x1, a.y1 + 30, a.x2, a.y2 - 30) == 0);
     }
 }
 
@@ -190,11 +215,14 @@ TEST_CASE("home: the battery shows only on battery power") {
   s.on_battery = true;
   t.show(s, kSummerMorning);
   const auto battery = t.px;
-  CHECK(differing(usb, battery, 390, 74, 460, 112) > 150);
-  CHECK(differing(usb, battery, 0, 112, 480, 480) == 0);
+  // It stands before the date. Further down, white clouds would hide it.
+  const lv_area_t date = area_of(t.label("Sun 21 Jun"));
+  CHECK(differing(usb, battery, date.x1 - 52, date.y1, date.x1 - 4, date.y2) > 150);
+  CHECK(differing(usb, battery, 0, date.y2, 480, 480) == 0);
+  CHECK(differing(usb, battery, date.x1 - 4, 0, 480, 480) == 0);
   s.battery_pct = 20;
   t.show(s, kSummerMorning);
-  CHECK(differing(battery, t.px, 390, 74, 460, 112) > 60);
+  CHECK(differing(battery, t.px, date.x1 - 52, date.y1, date.x1 - 4, date.y2) > 60);
   s.on_battery = false;
   t.show(s, kSummerMorning);
   CHECK(t.px == usb);
@@ -831,6 +859,7 @@ TEST_CASE("sound sign: volume and off look different") {
   const auto three = look(true, 3), five = look(true, 5), off = look(false, 3);
   CHECK(changed_in_sign(three, five) > 100);
   CHECK(changed_in_sign(three, off) > 100);
+  CHECK(changed_in_sign(off, look(false, 5)) > 100);  // a hold changes the volume of silence too
 }
 
 TEST_CASE("sound sign: a touch goes through it") {

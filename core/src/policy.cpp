@@ -5,6 +5,8 @@
 #include <cstdio>
 #include <cstdlib>
 
+#include "calendar.h"
+
 namespace {
 constexpr int kRefresh = 900, kFirstRetry = 60;
 constexpr int kNightStart = 22 * 60, kNightEnd = 7 * 60, kNightPct = 10;
@@ -65,6 +67,16 @@ std::string format_time(int64_t utc, int32_t offset_s, bool clock_24h) {
   const int minute = local_minute_of_day(utc, offset_s), hour = minute / 60;
   if (clock_24h) return print("%02d:%02d", hour, minute % 60);
   return print("%d:%02d %s", hour_12(hour), minute % 60, half_of_day(hour));
+}
+
+std::string format_date(int64_t utc, int32_t offset_s) {
+  static const char* const kDays[] = {"Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"};  // day 0 was a Thursday
+  static const char* const kMonths[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                                        "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+  constexpr int64_t kDay = 86400;
+  const int64_t local = utc + offset_s, day = (local - ((local % kDay) + kDay) % kDay) / kDay;
+  const DateTime d = to_date_time(local);
+  return print("%s %d %s", kDays[(day % 7 + 7) % 7], int(d.day), kMonths[d.month - 1]);
 }
 
 std::string format_hour(int64_t utc, int32_t offset_s, bool clock_24h) {

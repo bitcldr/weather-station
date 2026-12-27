@@ -20,7 +20,8 @@ LV_FONT_DECLARE(font_urbanist_128)
 namespace {
 
 constexpr int kLeft = 30, kRight = 448, kGap = 12;
-constexpr int kClockLine = 64, kTempLine = 136, kBelowTemp = 176, kHourLine = 455;
+constexpr int kDateLine = 47, kClockLine = 81, kTempLine = 136, kBelowTemp = 176, kHourLine = 455;
+constexpr int kBatteryRoom = 48;  // the sign and the gap before the date
 constexpr int kStripTop = 411;  // behind the hours
 constexpr int kTempRoom = 230, kMaxArcShift = 40;  // a wider temperature pushes the sun aside
 constexpr uint32_t kFadeMs = 2000, kPlayFadeMs = 400;  // a played hour takes 625 ms
@@ -80,7 +81,7 @@ struct Ui::Home {
 
   Scene scene;
   Hill hill;
-  lv_obj_t *root, *view, *text, *clock, *temp, *age, *now, *message;
+  lv_obj_t *root, *view, *text, *date, *clock, *temp, *age, *now, *message;
   std::array<Later, 3> later{};
   Key key{};
   bool drawn = false, has_weather = false;
@@ -93,6 +94,7 @@ struct Ui::Home {
   int battery_pct = 0;
   float arc_shift = 0;
   int text_right = 0, text_bottom = 0;
+  Point battery{};
   Point shift{};
 
   explicit Home(lv_obj_t* parent) {
@@ -104,6 +106,7 @@ struct Ui::Home {
     text = make_layer(root);
     // Draws into the strip at once, so it must come before the labels, which LVGL draws later.
     lv_obj_add_event_cb(text, draw_symbols, LV_EVENT_DRAW_MAIN, this);
+    date = make_label(text, font_urbanist_26);
     clock = make_label(text, font_urbanist_32);
     temp = make_label(text, font_urbanist_128);
     age = make_label(text, font_urbanist_26);
@@ -164,9 +167,13 @@ struct Ui::Home {
     const int wide = width_of(temp);
     arc_shift = float(std::clamp(wide - kTempRoom, 0, kMaxArcShift));
     // The forecast brings the time zone. No clock is better than a wrong one.
+    put(date, s.forecast ? format_date(utc, offset) : "", kRight, kDateLine, LV_ALIGN_TOP_RIGHT);
     put(clock, s.forecast ? format_time(utc, offset, set.clock_24h) : "", kRight, kClockLine, LV_ALIGN_TOP_RIGHT);
-    if (kLeft + wide + kGap > kRight - width_of(clock))
-      put(clock, lv_label_get_text(clock), kRight, kBelowTemp, LV_ALIGN_TOP_RIGHT);
+    const int beside = width_of(date) + (on_battery ? kBatteryRoom : 0);
+    const bool below = kLeft + wide + kGap > kRight - std::max(beside, width_of(clock));
+    if (below)
+      for (lv_obj_t* label : {date, clock}) lv_obj_set_y(label, lv_obj_get_y_aligned(label) + kBelowTemp - kDateLine);
+    battery = {float(kRight - width_of(date) - kBatteryRoom), float((below ? kBelowTemp : kDateLine) - 18)};
     const std::string old = current && !playing ? age_label(s.forecast->fetched_at, utc) : "";
     put(age, old, kLeft + 4, kBelowTemp, LV_ALIGN_TOP_LEFT);
     text_right = std::max(kLeft + wide, old.empty() ? 0 : kLeft + 4 + width_of(age));
@@ -214,7 +221,7 @@ struct Ui::Home {
       c.band(kStripTop + int(h.shift.y), Scene::kSize, rgb(0xffffff), 50);
     for (const Later& l : h.later)
       if (l.shown) draw_icon(c, l.weather, l.day, l.moon, h.southern, l.x + h.shift.x, l.y - 30 + h.shift.y, 1.2f);
-    if (h.on_battery) draw_battery(c, 410 + h.shift.x, 78 + h.shift.y, h.battery_pct);
+    if (h.on_battery) draw_battery(c, h.battery.x + h.shift.x, h.battery.y + h.shift.y, h.battery_pct);
   }
 
   static void draw_battery(Canvas& c, float x, float y, int pct) {

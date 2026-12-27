@@ -154,6 +154,8 @@ From 22:00 to 07:00, the screen dims to about 10 percent (call). A touch restore
 
 The picture turns with the device in steps of 90 degrees, so the device can stand on any edge. The motion sensor measures the direction of gravity. The picture turns after the new position is steady for 0.6 seconds. If the device lies flat, the picture keeps its last direction.
 
+The date stands above the time in the top right corner, for example "Sun 27 Dec". On battery power, the battery sign stands before the date.
+
 AMOLED screens can keep a faint mark of a picture that never moves. The text therefore moves by one or two pixels every few minutes (call).
 
 ## Structure

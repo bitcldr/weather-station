@@ -18,4 +18,5 @@ std::string age_label(int64_t fetched_at, int64_t now);
 
 std::string format_temp(float celsius, bool fahrenheit);
 std::string format_time(int64_t utc, int32_t offset_s, bool clock_24h);
+std::string format_date(int64_t utc, int32_t offset_s);  // such as "Sun 27 Dec"
 std::string format_hour(int64_t utc, int32_t offset_s, bool clock_24h);
