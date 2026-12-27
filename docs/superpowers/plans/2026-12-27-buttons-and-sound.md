@@ -16,19 +16,19 @@
 - At least 20 frames per second in the storm scene with sound on, and during playback.
 - Recordings are CC0 only. The repository lists the source page of each one.
 - Samples: 22,050 per second, mono, IMA ADPCM with 4 bits per sample. All five loops together: 1.3 MB at most.
-- Sound is off until the owner turns it on. Night is 22:00 to 07:00 local time.
+- At first, sound is off, and only the owner turns it on. Night is 22:00 to 07:00 local time.
 - `Settings` and its stored version do not change, so an update needs no new setup.
-- `tools/test_board.sh` removes the owner's settings. Do not run it in this plan.
+- Do not run `tools/test_board.sh` in this plan, because it removes the owner's settings.
 - The source code and the logs contain no password, network name, or location.
 - Comments explain a reason, not an action. Commit messages have no co-author line.
 
 ## Review Focus
 
 1. The night limit passes while sound plays, or a 30 minute night sound runs past 07:00. The sound follows the last wish of the owner and never starts alone at night. (Task 4)
-2. The weather changes twice within one fade, or the owner presses the sound button quickly many times. No click, no stuck sound. (Task 4)
+2. The weather changes twice within one fade, or the owner presses the sound button quickly many times. There is no click and no stuck sound. (Task 4)
 3. The internet time or a new forecast arrives during playback. Playback ends normally and does not read old data. (Task 2)
 4. The first touch on a dark screen, also in the middle of a swipe or a 3 second hold. It only wakes the screen. (Task 3)
-5. Boot is held while the station starts, or a button is stuck down. The station still works, and nothing repeats without end except the volume steps. (Task 3)
+5. Boot is held while the station starts, or a button is stuck down. The station still works. Only the volume steps can repeat without end. (Task 3)
 
 ## File Structure
 
@@ -38,7 +38,7 @@ core/include/buttons.h      raw key state -> short press or hold steps
 core/include/soundscape.h   which sound, how loud, on or off
 core/include/mixer.h        ADPCM decoder, loops, fades, volume
 core/assets/sounds/         five .adpcm files and SOURCES.md
-tools/make_sounds.py        recording -> seamless ADPCM loop
+tools/make_sounds.py        recording -> ADPCM loop without a gap
 firmware/components/device/keys.{h,cpp}      GPIO18, GPIO0, power chip key
 firmware/components/device/speaker.{h,cpp}   task that feeds the ES8311
 ```
@@ -49,10 +49,10 @@ firmware/components/device/speaker.{h,cpp}   task that feeds the ES8311
 
 **Files:** temporary changes in `firmware/main/main.cpp` only.
 
-- [ ] **Step 1:** Read the key registers in the AXP2101 data sheet: key event status and enable bits, the press time for power-off, and the bit that enables it. Write the addresses and page numbers into the ledger.
+- [ ] **Step 1:** Read the AXP2101 data sheet. Find the key event status bits, their enable bits, the press time for power-off, and its enable bit. Write the addresses and page numbers into the ledger.
 - [ ] **Step 2:** Pass `utc + (t / 1000 % 15000) * 86400 / 15000` to `ui->update` and log `frame_stats()` every 5 seconds. Flash with `tools/flash.sh`.
-  Expected: a frame rate in the log. 20 or more: Task 2 needs no change to `Scene`. Less than 20: do Step 5 of Task 2.
-- [ ] **Step 3:** Log the levels of GPIO18 and GPIO0 and the key status of the AXP2101 every 50 ms when one changes. Ask the owner to press each button, then hold Power for 10 seconds.
+  Expected: a frame rate in the log. If it is 20 or more, Task 2 needs no change to `Scene`. If it is less, do Step 5 of Task 2.
+- [ ] **Step 3:** Read GPIO18, GPIO0, and the key status of the AXP2101 every 50 ms. Log each change. Ask the owner to press each button, then hold Power for 10 seconds.
   Expected: one event per press for each button, and a known result of the long hold.
 - [ ] **Step 4:** Restore the file: `git restore firmware/main/main.cpp`. Record the results in the ledger.
 
@@ -118,7 +118,7 @@ TEST_CASE("playback survives the wrap of the millisecond counter") {
   - `"play: nothing without a forecast, without the time, or in the setup"`: `playing()` stays false, and the setup screen stays open.
   - `"play: a forecast that arrives or disappears during playback is safe"`: replace `state.forecast`, then set it to null. Labels show the new values, then `"--"`, and playback ends.
 
-- [ ] **Step 4:** Implement. `Ui::update` asks the player for the time to show and passes it to `Home::update` together with a `playing` flag. The flag freezes `text_shift`, hides the age, and shortens the weather fade from 2000 to 400 ms, because one played hour takes 625 ms. `Touch` keeps the real time. Run `tools/test.sh`, expected: pass, golden pictures unchanged.
+- [ ] **Step 4:** Implement. `Ui::update` asks the player for the time to show. It passes this time and a `playing` flag to `Home::update`. The flag freezes `text_shift` and hides the age. It also shortens the weather fade from 2000 to 400 ms, because one played hour takes 625 ms. `Touch` keeps the real time. Run `tools/test.sh`, expected: pass, golden pictures unchanged.
 
 - [ ] **Step 5 (only if needed):** Add `bool hurried` to `SceneInput`. While it is true, `backdrop_is_old` accepts the old backdrop for up to 100 ms. Test: two `prepare` calls 50 ms apart with a moved sun give the same sky pixels, and a call 100 ms after the last redraw gives new ones. The sun and moon themselves move in every frame.
 
@@ -261,7 +261,12 @@ TEST_CASE("a press after 07:00 stops a night sound that still runs") {
 - Produces: `Clip sound_clip(Sound s);` in `sounds.h`. An empty clip for `None`.
 
 - [ ] **Step 1:** Find one CC0 recording for each sound. Start with "park ambiences" on OpenGameArt (birds, wind) and the CC0 filter on Freesound. Open each source page and read its license there. Write name, author, page, and license into `SOURCES.md`. If a site needs an account, take another source.
-- [ ] **Step 2:** Write `make_sounds.py`. It reads `start` and `length` for each file from a table at its top, converts to mono 22,050 Hz, removes tones below 150 Hz because the speaker cannot play them, blends the last second into the first for a seamless loop, sets an equal loudness, and writes ADPCM. It encodes the loop twice and stores the state after the first pass, so the joint has no step.
+- [ ] **Step 2:** Write `make_sounds.py`. A table at its top holds `start` and `length` for each file. The tool does these steps in order:
+  1. Convert to mono, 22,050 Hz.
+  2. Remove tones below 150 Hz, because the speaker cannot play them.
+  3. Blend the last second into the first, so that the loop has no gap.
+  4. Set an equal loudness.
+  5. Encode the loop twice and store the state after the first pass. The joint then has no step.
 - [ ] **Step 3: Write the failing test** `"every sound has a clip that fits"`: each of the five clips is present, lasts 15 to 40 seconds, has a mean level within 6 dB of the others, and has no step at the joint. The sum is at most 1.3 MB.
 - [ ] **Step 4:** Embed the files with `EMBED_FILES` in the ESP-IDF build. The Mac build reads them from the source folder. Run `tools/test.sh`, expected: pass.
 - [ ] **Step 5:** In the simulator, S turns sound on or off and V changes the volume, through an SDL audio callback. The owner listens to all five sounds. Replace the ones the owner does not like.
@@ -286,7 +291,7 @@ TEST_CASE("a press after 07:00 stops a night sound that still runs") {
 
 - [ ] **Step 1: Write the failing UI tests** `"sound sign: shows for two seconds"` (pixels in the center change, and are back 2 seconds later), `"sound sign: shows on every screen"`, and a golden picture for on, volume 3, and off. Implement, expected: pass.
 - [ ] **Step 2:** Implement `speaker.cpp` with `bsp_audio_codec_speaker_init()`. One task on core 0 renders blocks of 512 samples. When `Mixer::silent()` is true, it closes the codec, so the amplifier is off and makes no noise.
-- [ ] **Step 3:** Connect in `main.cpp`. Custom `Short` calls `toggle`, `Hold` calls `next_volume`, and both call `show_sound` and `wake` only if the display is on. Once per second, the present weather, `sky_state`, and local time give the sound. Without a forecast or a valid time, it is `None`. Save three seconds after the last change, like the brightness.
+- [ ] **Step 3:** Connect in `main.cpp`. Custom `Short` calls `toggle`, and `Hold` calls `next_volume`. If the display is on, both also call `show_sound` and `wake`. Once per second, the present weather, `sky_state`, and local time give the sound. Without a forecast or a valid time, it is `None`. Save three seconds after the last change, like the brightness.
 - [ ] **Step 4:** Flash and read the log for 20 minutes with rain sound. Expected: at least 20 fps, forecasts still arrive, largest free internal block at least 20 KB, no sound gaps reported by the I2S driver.
 - [ ] **Step 5:** The owner checks on the device: each sound, all five volume levels, a press with the display off, and that the setting survives a restart.
 - [ ] **Step 6:** Complete the button table and the sound section in `README.md`. Commit: `Play nature sounds that match the weather`.
@@ -295,5 +300,5 @@ TEST_CASE("a press after 07:00 stops a night sound that still runs") {
 
 - [ ] **Step 1:** Run `tools/test.sh` and the sanitizer build. Expected: all pass.
 - [ ] **Step 2:** Measure storm with sound, playback, and playback with sound. Add a table to `docs/speed.md`. Expected: 20 fps or more in each.
-- [ ] **Step 3:** The owner checks at 22:00 that sound stops, that a press then plays it, and in the morning that it returns.
+- [ ] **Step 3:** The owner checks at 22:00 that sound stops and that a press then plays it. In the morning, the owner checks that it returns.
 - [ ] **Step 4:** Remove "Sound" from the non-goals in `docs/superpowers/specs/2026-12-23-weather-station-design.md` and add a link to the new design. Commit: `Record the speed with sound`.
