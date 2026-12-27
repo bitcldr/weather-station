@@ -54,11 +54,14 @@ double elongation(double utc) {  // moon minus sun, degrees, main terms from Mee
          0.214 * std::sin(2 * mp) - 0.186 * std::sin(m) - 1.915 * std::sin(m);
 }
 
+int64_t local_day(int64_t utc, int32_t utc_offset_s) {
+  const int64_t local = utc + utc_offset_s;
+  return local / kDay - (local % kDay < 0);
+}
 }  // namespace
 
 SunTimes sun_times(int64_t utc, double lat, double lon, int32_t utc_offset_s) {
-  const int64_t local = utc + utc_offset_s;
-  const int64_t day = local / kDay - (local % kDay < 0);
+  const int64_t day = local_day(utc, utc_offset_s);
   const double clock_noon = double(day * kDay + kDay / 2 - utc_offset_s);
   double noon = double(day * kDay + kDay / 2) - lon * 240 - sun_position(clock_noon).equation_time;
   // Some zones, such as Samoa, sit across the date line from their longitude.
@@ -76,11 +79,19 @@ SunTimes sun_times(int64_t utc, double lat, double lon, int32_t utc_offset_s) {
 }
 
 SkyState sky_state(int64_t utc, double lat, double lon, int32_t utc_offset_s) {
-  SunTimes days[3];
-  for (int i = 0; i < 3; ++i) days[i] = sun_times(utc + (i - 1) * kDay, lat, lon, utc_offset_s);
+  return SkyClock().at(utc, lat, lon, utc_offset_s);
+}
+
+SkyState SkyClock::at(int64_t utc, double lat, double lon, int32_t utc_offset_s) {
+  const SunTimes* const days = days_;
+  const int64_t today = local_day(utc, utc_offset_s);
+  if (today != day_ || lat != lat_ || lon != lon_ || utc_offset_s != offset_) {
+    for (int i = 0; i < 3; ++i) days_[i] = sun_times(utc + (i - 1) * kDay, lat, lon, utc_offset_s);
+    day_ = today, lat_ = lat, lon_ = lon, offset_ = utc_offset_s;
+  }
 
   // In high summer the sun can set after midnight, so yesterday's day counts too.
-  for (const SunTimes& d : days) {
+  for (const SunTimes& d : days_) {
     if (utc < d.rise || utc >= d.set) continue;
     const float arc = float(double(utc - d.rise) / double(d.set - d.rise));
     float height = std::sin(float(kPi) * arc);
@@ -88,7 +99,7 @@ SkyState sky_state(int64_t utc, double lat, double lon, int32_t utc_offset_s) {
     return {height, arc, true};
   }
   int64_t dusk = days[0].set, dawn = days[2].rise;
-  for (const SunTimes& d : days) {
+  for (const SunTimes& d : days_) {
     if (d.set <= utc) dusk = std::max(dusk, d.set);
     if (d.rise > utc) dawn = std::min(dawn, d.rise);
   }

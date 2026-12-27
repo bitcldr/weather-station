@@ -2,11 +2,27 @@
 
 namespace {
 
+ShareWork share_work = nullptr;
+
+struct Part {
+  const Scene* scene;
+  uint16_t* rows;
+  int y0, count;
+};
+void draw_part(void* p) {
+  const Part& part = *static_cast<const Part*>(p);
+  part.scene->draw(part.rows, part.y0, part.count);
+}
+
 void draw(lv_event_t* e) {
   const auto* scene = static_cast<const Scene*>(lv_event_get_user_data(e));
   const lv_layer_t* layer = lv_event_get_layer(e);
   const lv_area_t& strip = layer->buf_area;
-  scene->draw(reinterpret_cast<uint16_t*>(layer->draw_buf->data), strip.y1, lv_area_get_height(&strip));
+  const int rows = lv_area_get_height(&strip), half = share_work ? rows / 2 : 0;
+  Part a{scene, reinterpret_cast<uint16_t*>(layer->draw_buf->data), strip.y1, half};
+  Part b{scene, a.rows + half * Scene::kSize, strip.y1 + half, rows - half};
+  if (half) share_work(draw_part, &a, &b);
+  else draw_part(&b);
 }
 
 // Tells LVGL that nothing below the scene needs drawing. LVGL starts with this answer, but the
@@ -24,6 +40,8 @@ void widen(lv_event_t* e) {
 }
 
 }  // namespace
+
+void scene_view_share(ShareWork share) { share_work = share; }
 
 lv_obj_t* scene_view_create(lv_obj_t* parent, const Scene* scene) {
   lv_obj_t* view = lv_obj_create(parent);

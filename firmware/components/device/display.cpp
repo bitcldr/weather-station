@@ -8,6 +8,10 @@
 #include "bsp/esp-bsp.h"
 #include "bsp/touch.h"
 #include "esp_timer.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
+#include "freertos/task.h"
+#include "scene_view.h"
 
 namespace device {
 namespace {
@@ -37,11 +41,39 @@ void on_refresh(lv_event_t* e) {
   }
 }
 
+// A task on the network's core, which is idle most of the time, does half of the drawing.
+struct Work {
+  void (*job)(void*);
+  void* data;
+} work;
+TaskHandle_t helper;
+// Not a task notification, because the LVGL adapter sends those to the drawing task as well.
+SemaphoreHandle_t work_done;
+
+void help(void*) {
+  for (;;) {
+    ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+    work.job(work.data);
+    xSemaphoreGive(work_done);
+  }
+}
+
+void share(void (*job)(void*), void* a, void* b) {
+  work = {job, a};
+  xTaskNotifyGive(helper);
+  job(b);
+  xSemaphoreTake(work_done, portMAX_DELAY);
+}
+
 }  // namespace
 
 // Starts the panel as the board package does, with one difference: the strip buffers are in fast
 // internal memory. The package puts them in external memory, which is much slower.
 lv_display_t* display_start() {
+  constexpr int kHelperPriority = 10;  // above the network's requests, below the Wi-Fi driver
+  work_done = xSemaphoreCreateBinary();
+  if (work_done && xTaskCreatePinnedToCore(help, "draw_help", 4096, nullptr, kHelperPriority, &helper, 0) == pdPASS)
+    scene_view_share(share);
   esp_lv_adapter_config_t adapter = ESP_LV_ADAPTER_DEFAULT_CONFIG();
   adapter.task_core_id = 1;
   adapter.task_stack_size = 16 * 1024;

@@ -2,10 +2,12 @@
 
 #include <algorithm>
 #include <cstring>
+#include <thread>
 
 #include "golden.h"
 #include "hill.h"
 #include "policy.h"
+#include "scene_view.h"
 #include "ui_fixture.h"
 
 LV_FONT_DECLARE(font_urbanist_26)
@@ -590,4 +592,129 @@ TEST_CASE("details: golden pictures") {
     t.show(s, k.now, 21000);
     CHECK(golden_difference(k.name, t.px.data()) < 1.5);
   }
+}
+
+namespace {
+constexpr int64_t kPlayed12h = kSummerMorning + 43200;  // what the screen shows after 7.5 seconds
+struct Playing : Touched {
+  explicit Playing(int64_t at = kSummerMorning, int hours = 168) : Touched(at, hours) { t.ui->play_day(); }
+};
+}  // namespace
+
+TEST_CASE("play: the clock and the temperature follow the played time") {
+  Playing d;
+  d.t.wait(d.s, d.now, 7500);
+  CHECK(d.t.ui->playing());
+  CHECK(d.t.label("21:40"));
+  CHECK(d.t.label(format_temp(forecast_at(d.f, kPlayed12h)->temp_c, false)));
+  d.t.wait(d.s, d.now + 15, 7600);
+  CHECK_FALSE(d.t.ui->playing());
+  CHECK(d.t.label("09:40"));
+}
+
+TEST_CASE("play: the text stands still and shows no age") {
+  Playing d;
+  d.t.wait(d.s, d.now, 20);
+  const lv_area_t before = area_of(lv_obj_get_parent(d.t.label("Now")));
+  for (int i = 0; i < 14; ++i) {
+    d.t.wait(d.s, d.now, 1000);
+    const lv_area_t a = area_of(lv_obj_get_parent(d.t.label("Now")));
+    CHECK(a.x1 == before.x1);
+    CHECK(a.y1 == before.y1);
+    CHECK(d.t.count("Updated") == 0);
+  }
+}
+
+TEST_CASE("play: starts on the home screen") {
+  Touched d;
+  d.open(Screen::Hourly);
+  d.t.ui->play_day();
+  CHECK(d.t.ui->screen() == Screen::Home);
+  d.t.wait(d.s, d.now, 1000);
+  CHECK(d.t.ui->playing());
+}
+
+TEST_CASE("play: a touch or a second press stops it and does nothing else") {
+  Playing touched;
+  touched.t.wait(touched.s, touched.now, 3000);
+  touched.tap(240, 150);
+  CHECK_FALSE(touched.t.ui->playing());
+  CHECK(touched.t.ui->screen() == Screen::Home);
+  CHECK(touched.t.label("09:40"));
+
+  Playing swiped;
+  swiped.t.wait(swiped.s, swiped.now, 3000);
+  swiped.swipe({240, 400}, {240, 200});
+  CHECK_FALSE(swiped.t.ui->playing());
+  CHECK(swiped.t.ui->screen() == Screen::Home);
+
+  Playing pressed;
+  pressed.t.wait(pressed.s, pressed.now, 3000);
+  pressed.t.ui->play_day();
+  CHECK_FALSE(pressed.t.ui->playing());
+}
+
+TEST_CASE("play: nothing without a forecast, without the time, or in the setup") {
+  Touched d;
+  AppState s = d.s;
+  s.forecast = nullptr;
+  d.t.wait(s, d.now, 20);
+  d.t.ui->play_day();
+  CHECK_FALSE(d.t.ui->playing());
+
+  s = d.s;
+  s.time_valid = false;
+  d.t.wait(s, d.now, 20);
+  d.t.ui->play_day();
+  CHECK_FALSE(d.t.ui->playing());
+
+  d.open(Screen::Setup);
+  d.t.ui->play_day();
+  CHECK_FALSE(d.t.ui->playing());
+  CHECK(d.t.ui->screen() == Screen::Setup);
+
+  // A forecast that ended an hour ago has nothing to play.
+  Touched old(kSummerMorning, 3);
+  old.t.wait(old.s, old.now + 3600, 20);
+  old.t.ui->play_day();
+  CHECK_FALSE(old.t.ui->playing());
+}
+
+TEST_CASE("play: a forecast that changes or disappears during playback is safe") {
+  Playing d;
+  d.t.wait(d.s, d.now, 3000);
+  const Forecast fresh = sample_forecast(d.now, Weather::Rain);
+  AppState s = d.s;
+  s.forecast = &fresh;
+  d.t.wait(s, d.now, 1000);
+  CHECK(d.t.ui->playing());
+  s.forecast = nullptr;
+  d.t.wait(s, d.now, 40);
+  CHECK_FALSE(d.t.ui->playing());
+  CHECK(d.t.label("--"));
+}
+
+TEST_CASE("play: a screen that opens ends the playback") {
+  Playing d;
+  d.t.wait(d.s, d.now, 1000);
+  d.t.ui->show(Screen::Setup);
+  CHECK_FALSE(d.t.ui->playing());
+}
+
+TEST_CASE("the scene looks the same when two processor cores share the work") {
+  static int shared;
+  shared = 0;
+  const Forecast f = sample_forecast(kSummerMorning, Weather::Storm);
+  TestScreen alone, both;
+  alone.show(sample_state(&f), kSummerMorning);
+  scene_view_share([](void (*job)(void*), void* a, void* b) {
+    ++shared;
+    std::thread other(job, a);
+    job(b);
+    other.join();
+  });
+  both.show(sample_state(&f), kSummerMorning);
+  scene_view_share(nullptr);
+  CHECK(shared > 0);
+  CHECK(both.px == alone.px);
 }

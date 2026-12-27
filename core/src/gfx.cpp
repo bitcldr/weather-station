@@ -15,8 +15,8 @@ int px_floor(float v) { return int(std::clamp(v, -30000.f, 30000.f) + 32768.f) -
 
 int strength(int alpha) { return (alpha * 33) >> 8; }  // 0..255 to 0..32
 
+constexpr uint32_t kFields = 0x07E0F81F, kHalf = 0x02008010;  // half rounds to nearest
 uint16_t blend(uint16_t dst, uint16_t src, int a32) {  // blends all three channels at once
-  constexpr uint32_t kFields = 0x07E0F81F, kHalf = 0x02008010;  // half rounds to nearest
   uint32_t d = (dst | uint32_t(dst) << 16) & kFields;
   const uint32_t s = (src | uint32_t(src) << 16) & kFields;
   d = ((d * uint32_t(32 - a32) + s * uint32_t(a32) + kHalf) >> 5) & kFields;
@@ -48,6 +48,21 @@ void dither_row(uint16_t out[4], const Wide& c, int y) {
   for (int i = 0; i < 4; ++i) out[i] = dither(c, kBayer[y & 3][i]);
 }
 
+// Repeats four pixels over a row, two pixels per write.
+void fill_row(uint16_t* d, int w, const uint16_t p[4]) {
+  typedef uint32_t __attribute__((may_alias)) Pair;
+  int x = 0;
+  if ((reinterpret_cast<uintptr_t>(d) & 3) == 0) {
+    const uint32_t a = p[0] | uint32_t(p[1]) << 16, b = p[2] | uint32_t(p[3]) << 16;
+    Pair* pair = reinterpret_cast<Pair*>(d);
+    for (; x + 4 <= w; x += 4) {
+      *pair++ = a;
+      *pair++ = b;
+    }
+  }
+  for (; x < w; ++x) d[x] = p[x & 3];
+}
+
 }  // namespace
 
 Rgb mix(Rgb a, Rgb b, float f) {
@@ -73,25 +88,45 @@ void Canvas::vertical_gradient(int y0, int y1, std::initializer_list<std::pair<f
     const float f = std::clamp((t - s[0].first) / (s[1].first - s[0].first), 0.f, 1.f);
     uint16_t p[4];
     dither_row(p, between(widen(s[0].second), widen(s[1].second), f), y);
-    uint16_t* d = row(y);
-    for (int x = 0; x < w_; ++x) d[x] = p[x & 3];
+    fill_row(row(y), w_, p);
   }
 }
 
-void Canvas::fill_below(const float* top_y, Rgb top, Rgb bottom, int grad_y0, int grad_y1) {
-  const float highest = *std::min_element(top_y, top_y + w_);
-  for (int y = std::clamp(px_floor(highest), y0_, y1_); y < y1_; ++y) {
+void Canvas::fill_below(const float* top_y, Rgb top, Rgb bottom, int grad_y0, int grad_y1, int end) {
+  const auto [highest, lowest] = std::minmax_element(top_y, top_y + w_);
+  end = std::min(end, y1_);
+  const auto colors = [&](uint16_t out[4], int y) {
     const float f = std::clamp(float(y - grad_y0) / float(std::max(grad_y1 - grad_y0, 1)), 0.f, 1.f);
-    uint16_t p[4];
-    dither_row(p, between(widen(top), widen(bottom), f), y);
-    uint16_t* d = row(y);
+    dither_row(out, between(widen(top), widen(bottom), f), y);
+  };
+  // Along the edge it is faster to go down each column than to ask every pixel of a row.
+  constexpr int kRows = 16;
+  int y = std::max(px_floor(*highest), y0_);
+  const int solid = px_floor(*lowest) + 1;  // from here on, whole rows are covered
+  while (y < std::min(solid, end)) {
+    const int stop = std::min({y + kRows, solid, end});
+    uint16_t p[kRows][4];
+    for (int i = y; i < stop; ++i) colors(p[i - y], i);
     for (int x = 0; x < w_; ++x) {
-      const float cover = float(y + 1) - top_y[x];
-      if (cover >= 1)
-        d[x] = p[x & 3];
-      else if (cover > 0)
-        put(d[x], p[x & 3], int(cover * 32 + 0.5f));
+      const int edge = px_floor(top_y[x]);
+      if (edge >= stop) continue;
+      int i = y;
+      uint16_t* d = row(y) + x;
+      if (edge >= y) {
+        i = edge;
+        d = row(edge) + x;
+        put(*d, p[i - y][x & 3], int((float(edge + 1) - top_y[x]) * 32 + 0.5f));
+        ++i;
+        d += w_;
+      }
+      for (const uint16_t* c = &p[i - y][x & 3]; i < stop; ++i, c += 4, d += w_) *d = *c;
     }
+    y = stop;
+  }
+  for (; y < end; ++y) {
+    uint16_t p[4];
+    colors(p, y);
+    fill_row(row(y), w_, p);
   }
 }
 
@@ -203,6 +238,7 @@ void Canvas::line(Point a, Point b, float width, Rgb c, uint8_t alpha) {
 }
 
 void Canvas::glow(float cx, float cy, float r0, float r1, Rgb c, uint8_t alpha) {
+  if (alpha == 0 || cy - r1 >= float(y1_) || cy + r1 < float(y0_)) return;
   constexpr int kSteps = 256;
   uint16_t fade[kSteps + 1];  // strength by squared distance, so no root per pixel
   for (int i = 0; i <= kSteps; ++i) {
@@ -218,11 +254,16 @@ void Canvas::glow(float cx, float cy, float r0, float r1, Rgb c, uint8_t alpha) 
     const float half = std::sqrt(rest);
     const int x0 = std::max(px_floor(cx - half), 0), x1 = std::min(px_floor(cx + half) + 1, w_);
     uint16_t* d = row(y);
-    for (int x = x0; x < x1; ++x) {
-      if (y >= sky_min_ && y >= skyline_[x]) continue;
-      const float dx = x + 0.5f - cx;
-      const int i = int((dx * dx + dy * dy) * scale);
-      if (i < kSteps) put(d[x], color, (fade[i] + kBayer[y & 3][x & 3] * 16) >> 8);
+    // The squared distance grows by a step that itself grows evenly, so integers can follow it.
+    constexpr float kOne = 1 << 20;
+    const float dx = x0 + 0.5f - cx;
+    int32_t at = int32_t((dx * dx + dy * dy) * scale * kOne), step = int32_t((2 * dx + 1) * scale * kOne);
+    const int32_t grow = int32_t(2 * scale * kOne);
+    const uint8_t* bayer = kBayer[y & 3];
+    const bool land = y >= sky_min_;
+    for (int x = x0; x < x1; ++x, at += step, step += grow) {
+      const int i = at >> 20;
+      if (i < kSteps && !(land && y >= skyline_[x])) d[x] = blend(d[x], color, (fade[i] + bayer[x & 3] * 16) >> 8);
     }
   }
 }
@@ -320,8 +361,18 @@ void Canvas::vertical_tint(int y0, int y1, Rgb c,
     for (int i = 0; i < 4; ++i) a[i] = (strength + kBayer[y & 3][i]) >> 4;
     if (!(a[0] | a[1] | a[2] | a[3])) continue;
     uint16_t* d = row(y);
-    const bool land = y >= sky_min_;
-    for (int x = 0; x < w_; ++x)
-      if (!(land && y >= skyline_[x])) put(d[x], color, a[x & 3]);
+    if (y >= sky_min_) {
+      for (int x = 0; x < w_; ++x)
+        if (y < skyline_[x]) put(d[x], color, a[x & 3]);
+    } else {
+      // The same as blend(), with everything that is equal for the whole row calculated before.
+      const uint32_t source = (color | uint32_t(color) << 16) & kFields;
+      uint32_t add[4], keep[4];
+      for (int i = 0; i < 4; ++i) add[i] = source * uint32_t(a[i]) + kHalf, keep[i] = uint32_t(32 - a[i]);
+      for (int x = 0; x < w_; ++x) {
+        const uint32_t v = d[x], sum = ((((v | v << 16) & kFields) * keep[x & 3] + add[x & 3]) >> 5) & kFields;
+        d[x] = uint16_t(sum | sum >> 16);
+      }
+    }
   }
 }

@@ -1,5 +1,6 @@
 // The weather station in a window on the Mac.
 // Left/right: 15 minutes. 1-7: weather. M: next day. P: play a day.
+// N: the next 24 hours, like the button on the device. X: mixed weather.
 // F: Fahrenheit and 12-hour time. B: battery. O: no forecast.
 // The mouse is the finger: tap, swipe up or down, or hold for 3 seconds.
 #include <SDL2/SDL.h>
@@ -7,6 +8,7 @@
 
 #include <cmath>
 #include <ctime>
+#include <utility>
 
 #include "forecast.h"
 #include "ui.h"
@@ -19,7 +21,7 @@ struct Sim {
   int64_t utc = std::time(nullptr);
   Weather weather = Weather::Clear;
   uint8_t brightness = 80;
-  bool play = false, quit = false, us = false, battery = false, offline = false;
+  bool play_day = false, mixed = false, play = false, quit = false, us = false, battery = false, offline = false;
 } sim;
 
 Forecast sample_forecast(int64_t now) {
@@ -31,7 +33,8 @@ Forecast sample_forecast(int64_t now) {
   for (int i = 0; i < 168; ++i) {
     const int64_t t = first + i * 3600LL;
     const float temp = 18 + 5 * std::cos(float((t % 86400) / 3600.0 - 15) * 0.2618f);
-    f.hours[size_t(i)] = {t, temp, 12, 20, sim.weather};
+    const Weather w = sim.mixed ? Weather(size_t(t / 14400) % kWeatherCount) : sim.weather;
+    f.hours[size_t(i)] = {t, temp, 12, 20, w};
   }
   f.day_count = 7;
   for (int i = 0; i < 7; ++i)
@@ -49,6 +52,8 @@ int on_event(void*, SDL_Event* e) {
   if (key == SDLK_RIGHT) sim.utc += 900;
   if (key == SDLK_m) sim.utc += 86400;
   if (key == SDLK_p) sim.play = !sim.play;
+  if (key == SDLK_n) sim.play_day = true;
+  if (key == SDLK_x) sim.mixed = !sim.mixed;
   if (key == SDLK_f) sim.us = !sim.us;
   if (key == SDLK_b) sim.battery = !sim.battery;
   if (key == SDLK_o) sim.offline = !sim.offline;
@@ -82,6 +87,7 @@ int main() {
     state.on_battery = sim.battery;
     state.battery_pct = 70;
     state.version = "simulator";
+    if (std::exchange(sim.play_day, false)) ui.play_day();
     ui.update(state, sim.utc, now);
     lv_timer_handler();
     SDL_Delay(8);

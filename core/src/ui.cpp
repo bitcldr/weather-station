@@ -6,6 +6,7 @@
 #include <string>
 #include <tuple>
 
+#include "day_player.h"
 #include "icons.h"
 #include "policy.h"
 #include "scene_view.h"
@@ -21,7 +22,7 @@ constexpr int kLeft = 30, kRight = 448, kGap = 12;
 constexpr int kClockLine = 64, kTempLine = 136, kBelowTemp = 176, kHourLine = 455;
 constexpr int kStripTop = 411;  // behind the hours
 constexpr int kTempRoom = 230, kMaxArcShift = 40;  // a wider temperature pushes the sun aside
-constexpr uint32_t kFadeMs = 2000;
+constexpr uint32_t kFadeMs = 2000, kPlayFadeMs = 400;  // a played hour takes 625 ms
 
 int width_of(lv_obj_t* label) {
   lv_obj_update_layout(label);
@@ -72,8 +73,9 @@ struct Ui::Home {
     Weather weather;
     bool day;
     double moon;
+    std::tuple<int64_t, double, double, int32_t> seen;  // what `day` and `moon` were calculated for
   };
-  using Key = std::tuple<int64_t, const Forecast*, int64_t, bool, Link, bool, uint8_t, bool, bool, bool>;
+  using Key = std::tuple<int64_t, const Forecast*, int64_t, bool, Link, bool, uint8_t, bool, bool, bool, bool>;
 
   Scene scene;
   Hill hill;
@@ -82,8 +84,9 @@ struct Ui::Home {
   Key key{};
   bool drawn = false, has_weather = false;
   Weather weather = Weather::Clear, previous = Weather::Clear;
-  uint32_t fade_start = 0;
+  uint32_t fade_start = 0, fade_ms = kFadeMs;
   astro::SkyState sky{};
+  astro::SkyClock sky_clock;
   double moon = 0;
   bool southern = false, on_battery = false;
   int battery_pct = 0;
@@ -113,11 +116,12 @@ struct Ui::Home {
   ~Home() { lv_obj_delete(root); }
 
   // `alone` is false while another screen uses the landscape. The text then makes room.
-  void update(const AppState& s, int64_t utc, uint32_t ms, bool alone, float shade) {
+  // `playing` means that `utc` runs through the next day.
+  void update(const AppState& s, int64_t utc, uint32_t ms, bool alone, float shade, bool playing) {
     const Key k{utc, s.forecast, s.forecast ? s.forecast->fetched_at : 0, s.time_valid, s.link,
-                s.on_battery, s.battery_pct, s.settings.fahrenheit, s.settings.clock_24h, alone};
+                s.on_battery, s.battery_pct, s.settings.fahrenheit, s.settings.clock_24h, alone, playing};
     if (!drawn || k != key) {
-      refresh(s, utc, ms);
+      refresh(s, utc, ms, playing);
       if (!alone) lv_obj_set_hidden(text, true);
       if (!alone) lv_obj_set_hidden(message, true);
     }
@@ -126,13 +130,14 @@ struct Ui::Home {
     if (!s.time_valid) return;
 
     const uint32_t fading = ms - fade_start;
-    if (fading >= kFadeMs) previous = weather;
-    const float fade = previous == weather ? 1.f : float(fading) / kFadeMs;
-    scene.prepare({sky, moon, southern, weather, previous, fade, ms, &hill, arc_shift, text_right, text_bottom, shade});
+    if (fading >= fade_ms) previous = weather;
+    const float fade = previous == weather ? 1.f : float(fading) / float(fade_ms);
+    scene.prepare({sky, moon, southern, weather, previous, fade, ms, &hill, arc_shift, text_right, text_bottom, shade,
+                   playing});
     lv_obj_invalidate(view);
   }
 
-  void refresh(const AppState& s, int64_t utc, uint32_t ms) {
+  void refresh(const AppState& s, int64_t utc, uint32_t ms, bool playing) {
     lv_obj_set_hidden(view, !s.time_valid);
     lv_obj_set_hidden(text, !s.time_valid);
     if (!s.time_valid) {
@@ -143,14 +148,15 @@ struct Ui::Home {
     const int32_t offset = s.forecast ? s.forecast->utc_offset_s : 0;
     const auto current = s.forecast ? forecast_now(*s.forecast, utc) : std::nullopt;
 
-    sky = astro::sky_state(utc, set.lat, set.lon, offset);
+    sky = sky_clock.at(utc, set.lat, set.lon, offset);
     moon = astro::moon_phase(utc);
     southern = set.lat < 0;
     hill = Hill::build(current ? s.forecast : nullptr, utc);
+    fade_ms = playing ? kPlayFadeMs : kFadeMs;
     set_weather(current ? current->weather : Weather::Clear, ms);
     on_battery = s.on_battery;
     battery_pct = s.battery_pct;
-    shift = text_shift(utc);
+    if (!playing) shift = text_shift(utc);  // the slow walk would look like shaking
     lv_obj_set_pos(text, int(shift.x), int(shift.y));
 
     put(temp, current ? format_temp(current->temp_c, set.fahrenheit) : "--", kLeft, kTempLine, LV_ALIGN_TOP_LEFT);
@@ -160,7 +166,7 @@ struct Ui::Home {
     put(clock, s.forecast ? format_time(utc, offset, set.clock_24h) : "", kRight, kClockLine, LV_ALIGN_TOP_RIGHT);
     if (kLeft + wide + kGap > kRight - width_of(clock))
       put(clock, lv_label_get_text(clock), kRight, kBelowTemp, LV_ALIGN_TOP_RIGHT);
-    const std::string old = current ? age_label(s.forecast->fetched_at, utc) : "";
+    const std::string old = current && !playing ? age_label(s.forecast->fetched_at, utc) : "";
     put(age, old, kLeft + 4, kBelowTemp, LV_ALIGN_TOP_LEFT);
     text_right = std::max(kLeft + wide, old.empty() ? 0 : kLeft + 4 + width_of(age));
     text_bottom = old.empty() ? kTempLine : kBelowTemp + 6;
@@ -179,8 +185,11 @@ struct Ui::Home {
     l.y = hill.y(l.x);
     if (hour) {
       l.weather = hour->weather;
-      l.day = astro::sky_state(t, set.lat, set.lon, f->utc_offset_s).is_day;
-      l.moon = astro::moon_phase(t);
+      if (const std::tuple want{t, set.lat, set.lon, f->utc_offset_s}; want != l.seen) {  // slow on the board
+        l.day = astro::sky_state(t, set.lat, set.lon, f->utc_offset_s).is_day;
+        l.moon = astro::moon_phase(t);
+        l.seen = want;
+      }
     }
     put(l.temp, hour ? format_temp(hour->temp_c, set.fahrenheit) : "", int(l.x) + 4, int(l.y) + 38, LV_ALIGN_TOP_MID);
     put(l.time, hour ? format_hour(t, f->utc_offset_s, set.clock_24h) : "", int(l.x), kHourLine, LV_ALIGN_TOP_MID);
@@ -228,6 +237,9 @@ struct Ui::Touch {
 
   const Home& home;
   Screen screen = Screen::Home;
+  DayPlayer player;
+  int64_t utc = 0, last_hour = 0;  // from the latest update
+  uint32_t anim_ms = 0;
   bool time_valid = false;
   int local_minute = 12 * 60;
   uint32_t last = lv_tick_get(), start = 0;
@@ -253,6 +265,10 @@ struct Ui::Touch {
     lv_indev_get_point(finger, &to);
     if (screen == Screen::Setup) return;  // only the program ends the setup
     if (code == LV_EVENT_PRESSED) {
+      if (player.playing()) {
+        player.stop();
+        return finish();
+      }
       from = to;
       start = last;
       down = true;
@@ -282,8 +298,12 @@ struct Ui::Touch {
   }
 
   // Checks the time here and not in an event, because a finger that lies still may send none.
-  void update(const AppState& s, int64_t utc) {
+  void update(const AppState& s, int64_t now, uint32_t ms) {
+    utc = now;
+    anim_ms = ms;
     time_valid = s.time_valid;
+    last_hour = time_valid && s.forecast && s.forecast->hour_count ? s.forecast->hours[s.forecast->hour_count - 1u].t : 0;
+    if (!last_hour) player.stop();
     const int64_t local = utc + (s.forecast ? s.forecast->utc_offset_s : 0);
     local_minute = s.time_valid && s.forecast ? int((local % 86400 + 86400) % 86400 / 60) : 12 * 60;
     if (down || screen == Screen::Setup) last = lv_tick_get();  // a dark code cannot be scanned
@@ -309,14 +329,24 @@ Ui::Ui(lv_obj_t* root, UiActions actions)
 Ui::~Ui() { details_.reset(); }  // its objects lie inside those of the home screen
 
 void Ui::update(const AppState& s, int64_t utc, uint32_t anim_ms) {
-  touch_->update(s, utc);
+  touch_->update(s, utc, anim_ms);
   details_->update(touch_->screen, s, utc, anim_ms);
-  home_->update(s, utc, anim_ms, touch_->screen == Screen::Home, details_->shade());
+  const int64_t shown = touch_->player.shown(utc, anim_ms);
+  home_->update(s, shown, anim_ms, touch_->screen == Screen::Home, details_->shade(), playing());
 }
 void Ui::show(Screen s) {
+  touch_->player.stop();
   touch_->screen = s;
   touch_->last = lv_tick_get();
   touch_->down = false;
 }
+void Ui::play_day() {
+  Touch& t = *touch_;
+  if (t.screen == Screen::Setup) return;
+  const bool stop = t.player.playing();
+  show(Screen::Home);
+  if (!stop) t.player.start(t.utc, t.last_hour, t.anim_ms);
+}
+bool Ui::playing() const { return touch_->player.playing(); }
 Screen Ui::screen() const { return touch_->screen; }
 uint32_t Ui::ms_since_touch() const { return touch_->idle(); }

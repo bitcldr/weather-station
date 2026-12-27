@@ -56,7 +56,8 @@ class Canvas {
 
   void vertical_gradient(int y0, int y1, std::initializer_list<std::pair<float, Rgb>> stops);
   void vertical_tint(int y0, int y1, Rgb c, std::initializer_list<std::pair<float, float>> alpha);
-  void fill_below(const float* top_y, Rgb top, Rgb bottom, int grad_y0, int grad_y1);
+  // Fills each column from top_y[x] down to the row before `end`.
+  void fill_below(const float* top_y, Rgb top, Rgb bottom, int grad_y0, int grad_y1, int end = 1 << 30);
   void circle(float cx, float cy, float r, Rgb c, uint8_t alpha = 255);
   // Fills the rows y0 to y1 - 1. Much faster than a polygon, because it has no soft edges.
   void band(int y0, int y1, Rgb c, uint8_t alpha);

@@ -103,3 +103,16 @@ TEST_CASE("sun that sets after midnight is still day") {
   REQUIRE(s.set > 1782086400);
   CHECK(astro::sky_state(1782086400 + 60, 64.15, -21.94, 0).is_day);
 }
+
+TEST_CASE("the sky clock always agrees with a fresh calculation") {
+  astro::SkyClock clock;
+  const struct { double lat, lon; int32_t offset; } places[] = {
+      {51.5, -0.12, 3600}, {69.65, 18.96, 7200}, {-13.8, -171.8, 46800}, {51.5, -0.12, 0}};
+  for (const auto& p : places)
+    for (int64_t t = 1782031200; t < 1782031200 + 3 * 86400; t += 1100) {
+      const auto want = astro::sky_state(t, p.lat, p.lon, p.offset), got = clock.at(t, p.lat, p.lon, p.offset);
+      REQUIRE(got.is_day == want.is_day);
+      REQUIRE(got.arc == want.arc);
+      REQUIRE(got.height == want.height);
+    }
+}

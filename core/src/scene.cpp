@@ -66,6 +66,13 @@ float cycle(uint32_t ms, float per_second, float length) {
   return float(std::fmod(double(ms) * 0.001 * double(per_second), double(length)));
 }
 
+constexpr int kPineTop = 260, kPineRows = 90;  // the rows that hold the pine trees
+
+// The first row that a hill with these tops covers in every column.
+int covered_from(const std::array<float, Scene::kSize>& top) {
+  return int(std::ceil(*std::max_element(top.begin(), top.end()))) + 1;
+}
+
 ScenePalette mix(const ScenePalette& a, const ScenePalette& b, float f) {
   ScenePalette r = a;
   r.sky_top = ::mix(a.sky_top, b.sky_top, f);
@@ -108,6 +115,7 @@ struct Scene::Frame {
   bool day, southern;
   float shade;
   double moon_phase;
+  float moonlight;
   Point orb;
   Rgb orb_color, petal_color, cloud_color[7];
   Point leaf[14][10];
@@ -118,6 +126,11 @@ struct Scene::Frame {
   float flash;  // strength of the lightning, 0 when dark
   float fog_x[5], fog_alpha;
   float ground;  // height of the ground under the house
+  // Top of each hill per column. Only the front hill changes. A hill ends where the next one covers
+  // it completely, because painting hidden rows costs time.
+  std::array<float, kSize> far, forest, middle, front, behind;  // `behind`: far hill, forest and pines
+  int far_end, forest_end, middle_end;
+  Mask pines;
   Point smoke[6];
   float smoke_radius[6], smoke_alpha[6];
   Point drop[kRain];  // filled only while it rains, like the flakes while it snows
@@ -228,6 +241,31 @@ Scene::Scene()
       front_(kSize) {
   for (size_t i = 0; i < clouds_.size(); ++i) clouds_[i] = make_cloud(kClouds[i].scale);
   make_stamps();
+  Frame& f = *f_;
+  for (size_t x = 0; x < kSize; ++x) {
+    f.far[x] = far_hill(float(x));
+    f.forest[x] = forest_hill(float(x));
+    f.middle[x] = middle_hill(float(x));
+    f.behind[x] = std::min(f.far[x], f.forest[x]);
+  }
+  for (const Pine& t : scatter().pines) {
+    const int x0 = std::max(int(t.x - t.h * .3f), 0), x1 = std::min(int(t.x + t.h * .3f), kSize - 1);
+    for (int x = x0; x <= x1; ++x)
+      f.behind[size_t(x)] = std::min(f.behind[size_t(x)], forest_hill(t.x) + 2 - t.h);
+  }
+  // All trees have one color, so one mask holds them.
+  std::vector<uint16_t> px(size_t(kSize * kPineRows), 0);
+  Canvas c(px.data(), kSize, kPineRows, kPineTop);
+  for (const Pine& t : scatter().pines) {
+    const float base = forest_hill(t.x) + 2;
+    const Point tri[] = {{t.x - t.h * .3f, base}, {t.x, base - t.h}, {t.x + t.h * .3f, base}};
+    c.polygon(tri, 3, kWhite);
+  }
+  std::vector<uint8_t> a(px.size());
+  for (size_t i = 0; i < a.size(); ++i) a[i] = from_565(px[i]).g;
+  f.pines = Mask(kSize, kPineRows, std::move(a));
+  f.far_end = covered_from(f.forest);
+  f.forest_end = covered_from(f.middle);
 }
 
 bool Scene::backdrop_is_old(const SceneInput& in) const {
@@ -240,56 +278,17 @@ bool Scene::backdrop_is_old(const SceneInput& in) const {
          in.hill->differs(drawn_hill_, .25f);
 }
 
-void Scene::draw_backdrop(const SceneInput& in) {
-  const Scatter& field = scatter();
-  const ScenePalette& p = f_->palette;
-  const Look& look = f_->look;
-  const Point orb = f_->orb;
-  Canvas c(backdrop_.data(), kSize, kSize);
-  c.vertical_gradient(0, 330, {{0.f, p.sky_top}, {.58f, p.sky_mid}, {1.f, p.sky_low}});
-
-  if (in.sky.is_day) {
-    c.glow(orb.x, orb.y, 20, 130, ::mix(f_->orb_color, kWhite, .3f), alpha(.55f * look.orb));
-  } else {
-    const float light = float(astro::moon_illumination(in.moon_phase));
-    c.glow(orb.x, orb.y, 24, 120, rgb(0xfff0cd), alpha((.1f + .34f * light) * look.orb));
-  }
-
-  std::array<float, kSize> y;
-  std::array<float, kSize> top;
-  const auto hill = [&](auto shape, Rgb near, Rgb far, int grad) {
-    for (int x = 0; x < kSize; ++x) y[size_t(x)] = shape(float(x));
-    c.fill_below(y.data(), near, far, grad, kSize);
-  };
-  hill(far_hill, p.hill[0], p.hill[1], 250);
-  top = y;
-  hill(forest_hill, p.hill[1], p.hill[2], 300);
-  const Rgb pine = ::mix(p.hill[1], p.hill[2], .7f);
-  for (const Pine& t : field.pines) {
-    const float base = forest_hill(t.x) + 2;
-    const Point tri[] = {{t.x - t.h * .3f, base}, {t.x, base - t.h}, {t.x + t.h * .3f, base}};
-    c.polygon(tri, 3, pine);
-    for (int x = std::max(int(t.x - t.h * .3f), 0); x <= std::min(int(t.x + t.h * .3f), kSize - 1); ++x)
-      top[size_t(x)] = std::min(top[size_t(x)], base - t.h);
-  }
-  for (size_t x = 0; x < kSize; ++x) top[x] = std::min(top[x], y[x]);
-  c.vertical_tint(290, 370, p.sky_low, {{0.f, 0.f}, {.6f, look.mist}, {1.f, 0.f}});
-  hill(middle_hill, p.hill[2], ::mix(p.hill[2], p.hill[3], .6f), 330);
-  hill([&](float x) { return in.hill->y(x); }, p.hill[3], ::mix(p.hill[3], rgb(0), .35f), 320);
+// Finds the outline that hides moving objects behind the land.
+void Scene::shape_land(const SceneInput& in) {
+  Frame& f = *f_;
   for (size_t x = 0; x < kSize; ++x) {
-    front_[x] = int16_t(y[x]);
-    skyline_[x] = int16_t(std::min(top[x], y[x]));
+    f.front[x] = in.hill->y(float(x));
+    front_[x] = int16_t(f.front[x]);
+    skyline_[x] = int16_t(std::min(f.behind[x], f.front[x]));
   }
-
-  const int hx = int(kHouseX) - kHouseGroundX, hy = int(f_->ground) - kHouseGroundY;
-  const float night = p.night, snow = look.snow;
-  if (snow < 1) {
-    if (night < 1) c.sprite(kHouseDay, hx, hy);
-    c.sprite(kHouseNight, hx, hy, alpha(night));
-  }
-  if (night < 1) c.sprite(kHouseSnowDay, hx, hy, alpha(snow));
-  c.sprite(kHouseSnowNight, hx, hy, alpha(snow * night));
+  f.middle_end = covered_from(f.front);
   // Clouds and fog pass behind the house, so its outline counts as land.
+  const int hx = int(kHouseX) - kHouseGroundX, hy = int(f.ground) - kHouseGroundY;
   for (int x = std::max(hx, 0); x < hx + kHouseDay.w; ++x)
     for (int row = 0; row < kHouseGroundY; ++row)
       if (kHouseDay.alpha[row * kHouseDay.w + x - hx] > 127) {
@@ -297,9 +296,38 @@ void Scene::draw_backdrop(const SceneInput& in) {
         skyline_[size_t(x)] = std::min(skyline_[size_t(x)], int16_t(hy + row));
         break;
       }
-  if (in.shade > 0) c.vertical_tint(0, kSize, kSceneShade, {{0.f, in.shade}, {1.f, in.shade}});
   front_top_ = *std::min_element(front_.begin(), front_.end());
   skyline_top_ = *std::min_element(skyline_.begin(), skyline_.end());
+}
+
+void Scene::paint_backdrop(Canvas& c) const {
+  const Frame& f = *f_;
+  const ScenePalette& p = f.palette;
+  const Look& look = f.look;
+  c.vertical_gradient(0, 330, {{0.f, p.sky_top}, {.58f, p.sky_mid}, {1.f, p.sky_low}});
+
+  if (f.day) {
+    c.glow(f.orb.x, f.orb.y, 20, 130, ::mix(f.orb_color, kWhite, .3f), alpha(.55f * look.orb));
+  } else {
+    c.glow(f.orb.x, f.orb.y, 24, 120, rgb(0xfff0cd), alpha((.1f + .34f * f.moonlight) * look.orb));
+  }
+
+  c.fill_below(f.far.data(), p.hill[0], p.hill[1], 250, kSize, f.far_end);
+  c.fill_below(f.forest.data(), p.hill[1], p.hill[2], 300, kSize, f.forest_end);
+  c.mask(f.pines, 0, kPineTop, ::mix(p.hill[1], p.hill[2], .7f));
+  c.vertical_tint(290, 370, p.sky_low, {{0.f, 0.f}, {.6f, look.mist}, {1.f, 0.f}});
+  c.fill_below(f.middle.data(), p.hill[2], ::mix(p.hill[2], p.hill[3], .6f), 330, kSize, f.middle_end);
+  c.fill_below(f.front.data(), p.hill[3], ::mix(p.hill[3], rgb(0), .35f), 320, kSize);
+
+  const int hx = int(kHouseX) - kHouseGroundX, hy = int(f.ground) - kHouseGroundY;
+  const float night = p.night, snow = look.snow;
+  if (snow < 1) {
+    if (night < 1) c.sprite(kHouseDay, hx, hy);
+    c.sprite(kHouseNight, hx, hy, alpha(night));
+  }
+  if (night < 1) c.sprite(kHouseSnowDay, hx, hy, alpha(snow));
+  c.sprite(kHouseSnowNight, hx, hy, alpha(snow * night));
+  if (f.shade > 0) c.vertical_tint(0, kSize, kSceneShade, {{0.f, f.shade}, {1.f, f.shade}});
 }
 
 void Scene::prepare(const SceneInput& in) {
@@ -312,6 +340,7 @@ void Scene::prepare(const SceneInput& in) {
   f.southern = in.southern;
   f.shade = in.shade;
   f.moon_phase = in.moon_phase;
+  f.moonlight = float(astro::moon_illumination(in.moon_phase));
   f.palette = mix(scene_palette(e, in.previous), scene_palette(e, in.weather), in.fade);
   f.look = Look::mix(look_of(in.previous, f.day), look_of(in.weather, f.day), in.fade);
   const Look& look = f.look;
@@ -384,8 +413,14 @@ void Scene::prepare(const SceneInput& in) {
     f.smoke_alpha[i] = .34f * (1 - age) * unit(age * 6);
   }
 
-  if (backdrop_is_old(in)) {
-    draw_backdrop(in);
+  live_ = in.live;
+  if (live_) {
+    shape_land(in);
+    drawn_once_ = false;  // the outline no longer fits the stored backdrop
+  } else if (backdrop_is_old(in)) {
+    shape_land(in);
+    Canvas c(backdrop_.data(), kSize, kSize);
+    paint_backdrop(c);
     drawn_ = in;
     drawn_hill_ = *in.hill;
     drawn_once_ = true;
@@ -400,8 +435,9 @@ void Scene::draw(uint16_t* rows, int y0, int count) const {
   // without blending every pixel once more.
   const auto shaded = [&f](Rgb c) { return f.shade > 0 ? ::mix(c, kSceneShade, f.shade) : c; };
   const Rgb white = shaded(kWhite);
-  std::memcpy(rows, &backdrop_[size_t(y0 * kSize)], size_t(count * kSize) * sizeof(uint16_t));
   Canvas c(rows, kSize, count, y0);
+  if (live_) paint_backdrop(c);
+  else std::memcpy(rows, &backdrop_[size_t(y0 * kSize)], size_t(count * kSize) * sizeof(uint16_t));
   c.clip_skyline(skyline_.data(), skyline_top_);
 
   for (size_t i = 0; i < field.stars.size(); ++i) {

@@ -23,6 +23,8 @@ class Ui {
   void update(const AppState& s, int64_t utc, uint32_t anim_ms);  // once per frame
   void show(Screen s);
   Screen screen() const;
+  void play_day();  // plays the next 24 hours, or stops if they play already
+  bool playing() const;
   uint32_t ms_since_touch() const;
 
  private:

@@ -176,6 +176,36 @@ TEST_CASE("the backdrop follows time and forecast") {
   CHECK(draw_with(s, in) == draw(in));
 }
 
+TEST_CASE("live light gives the same picture as the stored backdrop") {
+  for (int w = 0; w < kWeatherCount; ++w)
+    for (float arc : {0.03f, 0.4f, 0.9f})
+      for (bool day : {true, false}) {
+        CAPTURE(w);
+        CAPTURE(arc);
+        SceneInput in = input(Weather(w), day, arc);
+        in.shade = w == 2 ? .5f : 0;
+        const auto stored = draw(in);
+        in.live = true;
+        Scene s;
+        CHECK(draw_with(s, in) == stored);
+        std::vector<uint16_t> strips(480 * 480);
+        for (int y = 0; y < 480; y += 24) s.draw(&strips[size_t(y * 480)], y, 24);
+        CHECK(strips == stored);
+      }
+}
+
+TEST_CASE("the stored backdrop is right again after live light") {
+  Scene s;
+  const SceneInput before = input(Weather::Clear, true, 0.5f);
+  const auto want = draw_with(s, before);
+  const Hill flat = Hill::build(nullptr, 0);
+  SceneInput live = input(Weather::Rain, false, 0.2f);
+  live.hill = &flat;
+  live.live = true;
+  draw_with(s, live);
+  CHECK(draw_with(s, before) == want);
+}
+
 TEST_CASE("lightning is two soft flashes in 14 seconds") {
   Scene s;
   std::vector<double> b;
