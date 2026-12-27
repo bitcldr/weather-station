@@ -97,3 +97,5 @@ Weather data by [Open-Meteo.com](https://open-meteo.com/), under [CC BY 4.0](htt
 ## License
 
 The code is under the [MIT License](LICENSE). The font files in `core/assets` stay under the [SIL Open Font License](core/assets/urbanist-license.txt).
+
+The nature sounds are public domain recordings (CC0). `core/assets/sounds/SOURCES.md` lists where they come from.
