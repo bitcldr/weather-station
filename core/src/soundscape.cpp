@@ -10,12 +10,12 @@ constexpr uint8_t kLoudest = 5;
 SoundChoice sound_for(Weather w, bool is_day) {
   switch (w) {
     case Weather::Clear:
-    case Weather::Cloudy: return {is_day ? Sound::Birds : Sound::Crickets, 1};
+    case Weather::Cloudy: return is_day ? SoundChoice{Sound::Birds, 1} : SoundChoice{Sound::Crickets, .5f};
     case Weather::Overcast:
-    case Weather::Fog: return {Sound::Wind, 1};
+    case Weather::Fog: return {Sound::Cozy, 1};  // gray outside, a fire and a sleeping cat inside
     case Weather::Rain: return {Sound::Rain, 1};
     case Weather::Storm: return {Sound::Thunder, 1};
-    case Weather::Snow: return {Sound::Wind, .35f};
+    case Weather::Snow: return {Sound::Fireplace, 1};
   }
   return {Sound::None, 0};
 }

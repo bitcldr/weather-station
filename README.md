@@ -24,7 +24,7 @@ The picture shows real screens of the program with sample weather. The case arou
 | Boot | Plays the next 24 hours in 15 seconds. A touch or a second press stops it |
 | Custom, the one that is not Power or Boot | Nature sounds on or off. Hold it to change the volume |
 
-The sounds follow the weather: birds, crickets at night, wind, rain, and thunder. They stop at 22:00 and return at 07:00. If you press the button at night, the sound plays for 30 minutes.
+The sounds follow the weather: birds, crickets at night, rain, thunder, a fireplace when it snows, and a fireplace with a purring cat when the sky is gray. They stop at 22:00 and return at 07:00. If you press the button at night, the sound plays for 30 minutes.
 
 If the display is off, a touch, Power, or Boot only turns it on. The sound button also works in the dark. Do not hold the Power button for 8 seconds, because the board then switches off.
 

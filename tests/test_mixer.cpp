@@ -24,7 +24,7 @@ Clip test_clip(Sound s) {
                     high = encode_loop(tone(1000, 12000, kSampleRate)), loud = encode_loop(tone(200, 32000, kSampleRate));
   switch (s) {
     case Sound::Birds: return {low.data(), low.size()};
-    case Sound::Wind: return {middle.data(), middle.size()};
+    case Sound::Cozy: return {middle.data(), middle.size()};
     case Sound::Rain: return {high.data(), high.size()};
     case Sound::Thunder: return {loud.data(), loud.size()};
     default: return {nullptr, 0};
@@ -67,7 +67,7 @@ TEST_CASE("mixer: silent before the first sound") {
 
 TEST_CASE("mixer: a clip comes out as it went in and loops without a step") {
   Player p;
-  p.m.play({Sound::Wind, 1});
+  p.m.play({Sound::Cozy, 1});
   p.run(kFade);
   CHECK_FALSE(p.m.silent());
   const auto v = p.run(3 * kSampleRate);
@@ -99,7 +99,7 @@ TEST_CASE("mixer: many quick changes give no click and end with the last sound")
   p.m.play({Sound::Rain, 1});
   auto all = p.run(kSampleRate / 2);
   p.m.play({Sound::None, 0});
-  p.m.play({Sound::Wind, 1});
+  p.m.play({Sound::Cozy, 1});
   const auto rest = p.run(3 * kFade);
   all.insert(all.end(), rest.begin(), rest.end());
   // A 1000 Hz tone moves up to 3420 per sample, a 200 Hz tone up to 684.
@@ -111,11 +111,11 @@ TEST_CASE("mixer: many quick changes give no click and end with the last sound")
 
 TEST_CASE("mixer: the same sound again changes nothing, and a new level fades") {
   Player p;
-  p.m.play({Sound::Wind, 1});
+  p.m.play({Sound::Cozy, 1});
   p.run(kFade);
-  p.m.play({Sound::Wind, 1});
+  p.m.play({Sound::Cozy, 1});
   CHECK(part(p.run(kSampleRate), 440) > 11500);
-  p.m.play({Sound::Wind, .35f});
+  p.m.play({Sound::Cozy, .35f});
   p.run(kFade);
   CHECK(part(p.run(kSampleRate), 440) == doctest::Approx(4200).epsilon(.05));
 }
@@ -148,7 +148,7 @@ TEST_CASE("mixer: two loud sounds do not overflow") {
 
 TEST_CASE("mixer: five volume steps of 6 dB without a click") {
   Player p;
-  p.m.play({Sound::Wind, 1});
+  p.m.play({Sound::Cozy, 1});
   p.run(kFade);
   double before = part(p.run(kSampleRate), 440);
   for (int level = 4; level >= 1; --level) {

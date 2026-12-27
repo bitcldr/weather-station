@@ -17,14 +17,14 @@ void check(Weather w, bool day, Sound sound, float level) {
 TEST_CASE("each weather has its sound") {
   for (Weather w : {Weather::Clear, Weather::Cloudy}) {
     check(w, true, Sound::Birds, 1);
-    check(w, false, Sound::Crickets, 1);
+    check(w, false, Sound::Crickets, .5f);
   }
   for (bool day : {true, false}) {
-    check(Weather::Overcast, day, Sound::Wind, 1);
-    check(Weather::Fog, day, Sound::Wind, 1);
+    check(Weather::Overcast, day, Sound::Cozy, 1);
+    check(Weather::Fog, day, Sound::Cozy, 1);
     check(Weather::Rain, day, Sound::Rain, 1);
     check(Weather::Storm, day, Sound::Thunder, 1);
-    check(Weather::Snow, day, Sound::Wind, .35f);
+    check(Weather::Snow, day, Sound::Fireplace, 1);
   }
 }
 

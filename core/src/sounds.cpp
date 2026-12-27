@@ -8,7 +8,8 @@
   extern "C" const uint8_t name##_end[] asm("_binary_" #name "_adpcm_end");
 EMBEDDED(birds)
 EMBEDDED(crickets)
-EMBEDDED(wind)
+EMBEDDED(cozy)
+EMBEDDED(fireplace)
 EMBEDDED(rain)
 EMBEDDED(thunder)
 #define CLIP(name) Clip{name##_start, size_t(name##_end - name##_start)}
@@ -34,7 +35,8 @@ Clip sound_clip(Sound s) {
     case Sound::None: break;
     case Sound::Birds: return CLIP(birds);
     case Sound::Crickets: return CLIP(crickets);
-    case Sound::Wind: return CLIP(wind);
+    case Sound::Cozy: return CLIP(cozy);
+    case Sound::Fireplace: return CLIP(fireplace);
     case Sound::Rain: return CLIP(rain);
     case Sound::Thunder: return CLIP(thunder);
   }

@@ -33,10 +33,10 @@ The board has three physical buttons and a speaker, and the software uses none o
 | Weather | Day | Night |
 |---------|-----|-------|
 | Clear, partly cloudy | Birds | Crickets |
-| Overcast, fog | Soft wind | Soft wind |
+| Overcast, fog | Fireplace and a purring cat | The same |
 | Rain | Rain | Rain |
 | Storm | Rain with thunder | Rain with thunder |
-| Snow | Very quiet wind | Very quiet wind |
+| Snow | Fireplace | Fireplace |
 
 - Sound is off until the owner turns it on. The station stores the on or off state and the volume (call).
 - When the weather or the time of day changes, one sound fades into the next in about 3 seconds (call).
@@ -46,6 +46,8 @@ The board has three physical buttons and a speaker, and the software uses none o
 - A small speaker icon with the volume level shows for 2 seconds after each change (call).
 - Thunder in the sound does not follow the lightning on the screen (call).
 - If there is no forecast or no valid time, no sound plays.
+
+The first version had wind for gray days and snow. The owner heard it as noise, so home sounds replaced it.
 
 ## Show me the day
 
@@ -59,7 +61,7 @@ The board has three physical buttons and a speaker, and the software uses none o
 
 The sounds can come from three places.
 
-1. **Short recordings inside the program (recommended).** Five loops of about 20 seconds need about 1.1 MB, at 22,050 samples per second and 4 bits per sample. The program has about 6 MB free. They sound real and need no extra parts.
+1. **Short recordings inside the program (recommended).** Six loops of 24 to 40 seconds need about 1.9 MB, at 22,050 samples per second and 4 bits per sample. The program has about 6 MB free. They sound real and need no extra parts.
 2. **Sounds that the program calculates.** Rain and wind work well, but birds and crickets sound artificial.
 3. **Files on a memory card.** The owner can change them freely, but the owner must buy and prepare a card.
 

@@ -10,7 +10,7 @@
 TEST_CASE("every sound has a loop that fits") {
   size_t total = 0;
   CHECK(sound_clip(Sound::None).size == 0);
-  for (Sound s : {Sound::Birds, Sound::Crickets, Sound::Wind, Sound::Rain, Sound::Thunder}) {
+  for (Sound s : {Sound::Birds, Sound::Crickets, Sound::Cozy, Sound::Fireplace, Sound::Rain, Sound::Thunder}) {
     CAPTURE(int(s));
     const Clip c = sound_clip(s);
     REQUIRE(c.size > 4);
@@ -33,9 +33,9 @@ TEST_CASE("every sound has a loop that fits") {
       if (i % size_t(samples) < 2) joint = std::max(joint, d);
     }
     const double level = std::sqrt(power / (2 * samples));
-    CHECK(level > 2300);  // all within 6 dB
+    CHECK(level > 1200);  // a crackling fire is mostly silence between loud moments
     CHECK(level < 4600);
     CHECK(joint <= step / 2);
   }
-  CHECK(total <= 1700000);
+  CHECK(total <= 2000000);
 }

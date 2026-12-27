@@ -1,7 +1,7 @@
 if(ESP_PLATFORM)
   idf_component_register(SRC_DIRS src assets INCLUDE_DIRS include PRIV_INCLUDE_DIRS assets REQUIRES lvgl__lvgl PRIV_REQUIRES json
-                         EMBED_FILES assets/sounds/birds.adpcm assets/sounds/crickets.adpcm assets/sounds/wind.adpcm
-                                     assets/sounds/rain.adpcm assets/sounds/thunder.adpcm)
+                         EMBED_FILES assets/sounds/birds.adpcm assets/sounds/crickets.adpcm assets/sounds/cozy.adpcm
+                                     assets/sounds/fireplace.adpcm assets/sounds/rain.adpcm assets/sounds/thunder.adpcm)
 else()
   file(GLOB CORE_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_LIST_DIR}/src/*.cpp
        ${CMAKE_CURRENT_LIST_DIR}/assets/*.cpp ${CMAKE_CURRENT_LIST_DIR}/assets/*.c)

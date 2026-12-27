@@ -3,7 +3,7 @@
 
 #include "forecast.h"
 
-enum class Sound : uint8_t { None, Birds, Crickets, Wind, Rain, Thunder };
+enum class Sound : uint8_t { None, Birds, Crickets, Cozy, Fireplace, Rain, Thunder };
 
 struct SoundChoice {
   Sound sound;
