@@ -1,7 +1,7 @@
 # Buttons and nature sounds design
 
 Date: 2026-12-27
-Status: waiting for approval
+Status: approved on 2026-12-27
 Extends: `2026-12-23-weather-station-design.md`. This design removes "Sound" from the non-goals of that document.
 
 Items marked "(call)" are the designer's decisions, not statements from the owner. The owner can change any of them.
