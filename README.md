@@ -18,6 +18,13 @@ The picture shows real screens of the program with sample weather. The case arou
 | Swipe down | Back to the home screen |
 | Hold the screen for 3 seconds | Settings |
 
+| Button | Result |
+|--------|--------|
+| Power | Display off or on |
+| Boot | Plays the next 24 hours in 15 seconds. A touch or a second press stops it |
+
+If the display is off, a touch or a button only turns it on. Do not hold the Power button for 8 seconds, because the board then switches off.
+
 The picture turns with the device, so the device can stand on any edge. From 22:00 to 07:00 the screen is dim. A touch makes it bright for 15 seconds.
 
 ## Set up the device

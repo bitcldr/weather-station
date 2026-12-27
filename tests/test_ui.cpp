@@ -718,3 +718,79 @@ TEST_CASE("the scene looks the same when two processor cores share the work") {
   CHECK(shared > 0);
   CHECK(both.px == alone.px);
 }
+
+TEST_CASE("asleep: the first touch only wakes") {
+  Touched d;
+  d.t.ui->set_asleep(true);
+  d.t.wait(d.s, d.now, 1000);
+  CHECK(d.t.ui->asleep());
+  d.tap(240, 420);
+  CHECK_FALSE(d.t.ui->asleep());
+  CHECK(d.t.ui->screen() == Screen::Home);
+  d.tap(240, 420);
+  CHECK(d.t.ui->screen() == Screen::Hourly);
+}
+
+TEST_CASE("asleep: a swipe or a long hold that starts in the dark only wakes") {
+  Touched swiped;
+  swiped.t.ui->set_asleep(true);
+  swiped.swipe({240, 400}, {240, 200});
+  CHECK_FALSE(swiped.t.ui->asleep());
+  CHECK(swiped.t.ui->screen() == Screen::Home);
+
+  Touched held;
+  held.t.ui->set_asleep(true);
+  held.t.press(held.s, held.now, 240, 150, 4000);
+  held.t.release(held.s, held.now);
+  CHECK_FALSE(held.t.ui->asleep());
+  CHECK(held.t.ui->screen() == Screen::Home);
+}
+
+TEST_CASE("asleep: nothing is drawn, and the present weather shows after it") {
+  Touched d;
+  d.t.show(d.s, d.now);
+  const auto before = d.t.px;
+  d.t.ui->set_asleep(true);
+  const Forecast snow = sample_forecast(d.now, Weather::Snow);
+  AppState s = d.s;
+  s.forecast = &snow;
+  d.t.show(s, d.now + 7200);
+  CHECK(d.t.px == before);
+  CHECK(d.t.label("09:40"));
+  d.t.ui->set_asleep(false);
+  d.t.show(s, d.now + 7200);
+  CHECK(d.t.label("11:40"));
+}
+
+TEST_CASE("asleep: a screen from the program wakes the display") {
+  Touched d;
+  d.t.ui->set_asleep(true);
+  d.t.ui->show(Screen::Setup);
+  CHECK_FALSE(d.t.ui->asleep());
+}
+
+TEST_CASE("asleep: sleep ends a playback and an open detail screen") {
+  Playing d;
+  d.t.wait(d.s, d.now, 1000);
+  d.t.ui->set_asleep(true);
+  CHECK_FALSE(d.t.ui->playing());
+  d.t.ui->set_asleep(false);
+  d.open(Screen::Week);
+  d.t.ui->set_asleep(true);
+  CHECK(d.t.ui->screen() == Screen::Home);
+}
+
+TEST_CASE("asleep: the setup stays open in the dark") {
+  Touched d;
+  d.open(Screen::Setup);
+  d.t.ui->set_asleep(true);
+  d.t.ui->set_asleep(false);
+  CHECK(d.t.ui->screen() == Screen::Setup);
+}
+
+TEST_CASE("a button press counts as a touch") {
+  Touched d;
+  CHECK(d.t.ui->ms_since_touch() >= 20000);
+  d.t.ui->wake();
+  CHECK(d.t.ui->ms_since_touch() == 0);
+}

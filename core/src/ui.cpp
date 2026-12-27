@@ -237,6 +237,7 @@ struct Ui::Touch {
 
   const Home& home;
   Screen screen = Screen::Home;
+  bool asleep = false;
   DayPlayer player;
   int64_t utc = 0, last_hour = 0;  // from the latest update
   uint32_t anim_ms = 0;
@@ -259,10 +260,11 @@ struct Ui::Touch {
 
   void handle(lv_event_t* e) {
     const lv_event_code_t code = lv_event_get_code(e);
-    const bool asleep = brightness_now(local_minute, idle(), 100) < 100;
+    const bool dim = brightness_now(local_minute, idle(), 100) < 100;
     last = lv_tick_get();
     finger = lv_indev_active();
     lv_indev_get_point(finger, &to);
+    if (dark_touch(code)) return;
     if (screen == Screen::Setup) return;  // only the program ends the setup
     if (code == LV_EVENT_PRESSED) {
       if (player.playing()) {
@@ -274,7 +276,7 @@ struct Ui::Touch {
       down = true;
       const lv_obj_t* o = lv_event_get_target_obj(e);
       on_control = screen == Screen::Settings && o != home.root;
-      if (asleep) finish();
+      if (dim) finish();
       return;
     }
     if (!down) return;
@@ -290,6 +292,15 @@ struct Ui::Touch {
     } else if (code == LV_EVENT_PRESS_LOST) {
       down = false;
     }
+  }
+
+  bool dark_touch(lv_event_code_t code) {
+    if (!asleep) return false;
+    if (code == LV_EVENT_PRESSED) {
+      asleep = false;
+      finish();
+    }
+    return true;
   }
 
   void tap() {
@@ -330,12 +341,14 @@ Ui::~Ui() { details_.reset(); }  // its objects lie inside those of the home scr
 
 void Ui::update(const AppState& s, int64_t utc, uint32_t anim_ms) {
   touch_->update(s, utc, anim_ms);
+  if (touch_->asleep) return;
   details_->update(touch_->screen, s, utc, anim_ms);
   const int64_t shown = touch_->player.shown(utc, anim_ms);
   home_->update(s, shown, anim_ms, touch_->screen == Screen::Home, details_->shade(), playing());
 }
 void Ui::show(Screen s) {
   touch_->player.stop();
+  touch_->asleep = false;
   touch_->screen = s;
   touch_->last = lv_tick_get();
   touch_->down = false;
@@ -346,6 +359,16 @@ void Ui::play_day() {
   const bool stop = t.player.playing();
   show(Screen::Home);
   if (!stop) t.player.start(t.utc, t.last_hour, t.anim_ms);
+}
+void Ui::set_asleep(bool asleep) {
+  if (!asleep) return wake();
+  if (touch_->screen != Screen::Setup) show(Screen::Home);
+  touch_->asleep = true;
+}
+bool Ui::asleep() const { return touch_->asleep; }
+void Ui::wake() {
+  touch_->asleep = false;
+  touch_->last = lv_tick_get();
 }
 bool Ui::playing() const { return touch_->player.playing(); }
 Screen Ui::screen() const { return touch_->screen; }

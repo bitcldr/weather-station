@@ -17,6 +17,7 @@
 #include "display.h"
 #include "fetch.h"
 #include "forecast.h"
+#include "keys.h"
 #include "motion.h"
 #include "policy.h"
 #include "portal.h"
@@ -32,6 +33,7 @@ namespace {
 constexpr int kFirstBrightness = 80;
 constexpr int64_t kSecond = 1000000;                // esp_timer counts microseconds
 constexpr int64_t kSetupWait = 5 * 60 * kSecond;    // for a phone, if the device was set up before
+constexpr uint32_t kDarkInterval = 50;               // ms, while the display is off
 constexpr int64_t kReportEvery = 10 * 60 * kSecond;
 
 Forecast forecast;
@@ -65,6 +67,19 @@ int read_turn(int64_t t) {
   return turned = quarters;
 }
 
+void handle_keys() {
+  while (const auto k = device::keys_next()) {
+    device::DisplayLock lock;
+    const bool was_dark = ui->asleep();
+    if (k->key == device::Key::Power) {
+      ui->set_asleep(!was_dark);
+    } else if (k->key == device::Key::Boot && k->press == Press::Short && ui->screen() != Screen::Setup) {
+      ui->wake();
+      if (!was_dark) ui->play_day();
+    }
+  }
+}
+
 void draw(lv_timer_t* timer) {
   static const bool watched = esp_task_wdt_add(nullptr) == ESP_OK;
   if (watched) esp_task_wdt_reset();
@@ -73,13 +88,13 @@ void draw(lv_timer_t* timer) {
   state.time_valid = net::time_valid();
   state.link = net::link();
   if (state.link == Link::Online && net::fetch_failing()) state.link = Link::Offline;  // Wi-Fi without internet
-  lv_timer_set_period(timer, uint32_t(frame_interval_ms(state.on_battery)));
+  lv_timer_set_period(timer, ui->asleep() ? kDarkInterval : uint32_t(frame_interval_ms(state.on_battery)));
   ui->update(state, utc, uint32_t(t / 1000));
 
   // The screen stays dark for the one frame in which half of the picture is still turned the old way.
   const int quarters = read_turn(t);
   int brightness = 0;
-  if (quarters < 0) {
+  if (quarters < 0 && !ui->asleep()) {
     brightness = state.settings.brightness;
     if (state.time_valid && state.forecast) {
       const int minute = int((utc + forecast.utc_offset_s) % 86400 / 60);
@@ -144,6 +159,7 @@ void run_setup(bool was_ready) {
   int64_t last_phone = esp_timer_get_time();
   while (!net::portal_finished(changed)) {
     vTaskDelay(pdMS_TO_TICKS(100));
+    handle_keys();
     const bool phone = net::wifi_phone_connected();
     if (phone) last_phone = esp_timer_get_time();
     // Somebody opened the setup but does not want it. A restart returns to the stored settings.
@@ -180,12 +196,14 @@ extern "C" void app_main() {
     ui = new Ui(lv_screen_active(), {[](uint8_t v) { state.settings.brightness = v; }, [] { setup_wanted = true; }});
     lv_timer_create(draw, uint32_t(frame_interval_ms(false)), nullptr);
   }
+  device::keys_start();
   ready = ready && net::wifi_start();
   net::time_start([](int64_t utc) { internet_time = utc; });
   if (ready) net::fetch_start(state.settings, on_forecast);
   setup_wanted = !ready;
 
   for (;;) {
+    handle_keys();
     if (setup_wanted.exchange(false)) {
       run_setup(ready);
       ready = true;
@@ -200,6 +218,6 @@ extern "C" void app_main() {
     }
     save_brightness(brightness, t);
     report(t);
-    vTaskDelay(pdMS_TO_TICKS(100));
+    vTaskDelay(pdMS_TO_TICKS(20));  // short, because a button must act at once
   }
 }

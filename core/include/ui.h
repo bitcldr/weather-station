@@ -25,6 +25,10 @@ class Ui {
   Screen screen() const;
   void play_day();  // plays the next 24 hours, or stops if they play already
   bool playing() const;
+  // While asleep, nothing is drawn. A touch or show() ends it, and that touch does nothing else.
+  void set_asleep(bool asleep);
+  bool asleep() const;
+  void wake();  // ends the sleep and counts as a touch
   uint32_t ms_since_touch() const;
 
  private:
