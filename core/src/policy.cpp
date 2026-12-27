@@ -31,9 +31,10 @@ int refresh_delay_s(int failures) {
   return kFirstRetry << (failures - 1);
 }
 
+bool is_night(int local_minute) { return local_minute >= kNightStart || local_minute < kNightEnd; }
+
 int brightness_now(int local_minute, uint32_t ms_since_touch, int normal_pct) {
-  const bool night = local_minute >= kNightStart || local_minute < kNightEnd;
-  return night && ms_since_touch >= kWakeMs ? std::min(normal_pct, kNightPct) : normal_pct;
+  return is_night(local_minute) && ms_since_touch >= kWakeMs ? std::min(normal_pct, kNightPct) : normal_pct;
 }
 
 int frame_interval_ms(bool on_battery) { return on_battery ? 66 : 5; }
