@@ -2,7 +2,7 @@
 
 A small animated weather display for the desk. It runs on the [Waveshare ESP32-S3-Touch-AMOLED-2.16](https://www.waveshare.com/esp32-s3-touch-amoled-2.16.htm), a board with a round-cornered touch screen of 480 x 480 pixels.
 
-The home screen shows a landscape with a farmhouse. The sun and the moon move as in the real sky, and the moon has its real phase. The shape of the hill is the temperature of the next hours.
+The home screen shows a landscape with a farmhouse. The sun and the moon move as in the real sky, and the moon has its real phase. The shape of the hill is the temperature of the next hours. The date and the time stand in the top right corner. Three buttons control the display, a quick view of the next 24 hours, and nature sounds.
 
 ![Six screens of the weather station: a clear morning, a cloudy noon, a rainy night, sun and moon, the next hours, and the next seven days](docs/images/screens.png)
 
@@ -89,7 +89,7 @@ tools/flash.sh
 | `core` | Sky, scene, forecast, and screens in portable C++ |
 | `sim` | The simulator |
 | `tests` | Automatic tests and approved pictures |
-| `firmware/components/device` | Display, touch, storage, clock, power, and motion |
+| `firmware/components/device` | Display, touch, buttons, speaker, storage, clock, power, and motion |
 | `firmware/components/net` | Wi-Fi, setup page, internet time, and forecast requests |
 | `docs` | Design, plan, and speed measurements |
 
