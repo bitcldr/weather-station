@@ -119,7 +119,7 @@ void Canvas::fill_below(const float* top_y, Rgb top, Rgb bottom, int grad_y0, in
         ++i;
         d += w_;
       }
-      for (const uint16_t* c = &p[i - y][x & 3]; i < stop; ++i, c += 4, d += w_) *d = *c;
+      for (; i < stop; ++i, d += w_) *d = p[i - y][x & 3];
     }
     y = stop;
   }
@@ -254,6 +254,7 @@ void Canvas::glow(float cx, float cy, float r0, float r1, Rgb c, uint8_t alpha) 
     const float half = std::sqrt(rest);
     const int x0 = std::max(px_floor(cx - half), 0), x1 = std::min(px_floor(cx + half) + 1, w_);
     uint16_t* d = row(y);
+    if (x0 >= x1) continue;
     // The squared distance grows by a step that itself grows evenly, so integers can follow it.
     constexpr float kOne = 1 << 20;
     const float dx = x0 + 0.5f - cx;
@@ -262,7 +263,7 @@ void Canvas::glow(float cx, float cy, float r0, float r1, Rgb c, uint8_t alpha) 
     const uint8_t* bayer = kBayer[y & 3];
     const bool land = y >= sky_min_;
     for (int x = x0; x < x1; ++x, at += step, step += grow) {
-      const int i = at >> 20;
+      const int i = std::max<int32_t>(at, 0) >> 20;  // rounding can end just below zero
       if (i < kSteps && !(land && y >= skyline_[x])) d[x] = blend(d[x], color, (fade[i] + bayer[x & 3] * 16) >> 8);
     }
   }
