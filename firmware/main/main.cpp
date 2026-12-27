@@ -192,6 +192,7 @@ void report(int64_t t) {
 
 // Opens the setup, waits for the phone, and applies the result.
 void run_setup(bool was_ready) {
+  device::speaker_play({Sound::None, 0});  // the main loop, which knows the night, starts it again
   net::fetch_pause();
   const net::SetupInfo network = net::portal_start();
   {
@@ -245,6 +246,7 @@ extern "C" void app_main() {
     ui = new Ui(lv_screen_active(), {[](uint8_t v) { state.settings.brightness = v; }, [] { setup_wanted = true; }});
     lv_timer_create(draw, uint32_t(frame_interval_ms(false)), nullptr);
   }
+  save_sound_settings(0);  // remembers the stored settings before the first press can change them
   device::keys_start();
   ready = ready && net::wifi_start();
   net::time_start([](int64_t utc) { internet_time = utc; });

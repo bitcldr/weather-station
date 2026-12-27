@@ -87,3 +87,5 @@ faster fill functions raised the still home screen from 24.4 to about 26 fps.
 The first version of the playback reached 8 fps. The light changes in every frame, so the stored
 picture of the landscape was painted again each time, into slow external memory. During playback the
 landscape is now painted straight into the strips in fast internal memory.
+
+On battery power, the display draws at most 15 pictures per second to save energy. This also applies to the playback.

@@ -54,6 +54,7 @@ SoundSign::SoundSign(lv_obj_t* parent)
   lv_obj_set_style_bg_opa(plate_, LV_OPA_70, 0);
   icon_ = lv_image_create(plate_);
   lv_obj_set_clickable(icon_, false);
+  lv_obj_align(icon_, LV_ALIGN_LEFT_MID, 22, 0);
   lv_obj_set_style_image_recolor(icon_, lv_color_white(), 0);
   lv_obj_set_style_image_recolor_opa(icon_, LV_OPA_COVER, 0);
   for (int i = 0; i < kLevels; ++i) {
@@ -66,9 +67,7 @@ SoundSign::SoundSign(lv_obj_t* parent)
 
 void SoundSign::show(bool on, int volume) {
   lv_image_set_src(icon_, on ? &on_image_ : &off_image_);
-  lv_obj_align(icon_, on ? LV_ALIGN_LEFT_MID : LV_ALIGN_CENTER, on ? 22 : 0, 0);
   for (int i = 0; i < kLevels; ++i) {
-    lv_obj_set_hidden(bars_[i], !on);
     lv_obj_set_style_bg_opa(bars_[i], i < volume ? LV_OPA_COVER : LV_OPA_30, 0);
   }
   lv_obj_move_foreground(plate_);

@@ -27,8 +27,11 @@ bool open(esp_codec_dev_handle_t speaker) {
   format.sample_rate = kSampleRate;
   format.channel = 1;
   format.bits_per_sample = 16;
-  return esp_codec_dev_open(speaker, &format) == ESP_CODEC_DEV_OK &&
-         esp_codec_dev_set_out_vol(speaker, kLoudness) == ESP_CODEC_DEV_OK;
+  if (esp_codec_dev_open(speaker, &format) == ESP_CODEC_DEV_OK &&
+      esp_codec_dev_set_out_vol(speaker, kLoudness) == ESP_CODEC_DEV_OK)
+    return true;
+  esp_codec_dev_close(speaker);  // a half open chip would report success on the next try and stay silent
+  return false;
 }
 
 void run(void*) {
