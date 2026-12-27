@@ -794,3 +794,58 @@ TEST_CASE("a button press counts as a touch") {
   d.t.ui->wake();
   CHECK(d.t.ui->ms_since_touch() == 0);
 }
+
+namespace {
+constexpr int kSignBox[] = {130, 180, 350, 300};  // the sound sign stays inside
+int changed_in_sign(const std::vector<uint16_t>& a, const std::vector<uint16_t>& b) {
+  return differing(a, b, kSignBox[0], kSignBox[1], kSignBox[2], kSignBox[3]);
+}
+}  // namespace
+
+TEST_CASE("sound sign: shows for two seconds on every screen") {
+  for (Screen screen : {Screen::Home, Screen::Week, Screen::Settings}) {
+    CAPTURE(int(screen));
+    Touched d;
+    d.open(screen);
+    d.t.show(d.s, d.now);
+    const auto before = d.t.px;
+    d.t.ui->show_sound(true, 3);
+    d.t.show(d.s, d.now);
+    CHECK(changed_in_sign(d.t.px, before) > 1000);
+    lv_tick_inc(1900);
+    d.t.show(d.s, d.now);
+    CHECK(changed_in_sign(d.t.px, before) > 1000);
+    lv_tick_inc(200);
+    d.t.show(d.s, d.now);
+    CHECK(d.t.px == before);
+  }
+}
+
+TEST_CASE("sound sign: volume and off look different") {
+  Touched d;
+  const auto look = [&](bool on, int volume) {
+    d.t.ui->show_sound(on, volume);
+    d.t.show(d.s, d.now);
+    return d.t.px;
+  };
+  const auto three = look(true, 3), five = look(true, 5), off = look(false, 3);
+  CHECK(changed_in_sign(three, five) > 100);
+  CHECK(changed_in_sign(three, off) > 100);
+}
+
+TEST_CASE("sound sign: a touch goes through it") {
+  Touched d;
+  d.t.ui->show_sound(true, 3);
+  d.tap(240, 240);
+  CHECK(d.t.ui->screen() == Screen::SunMoon);
+}
+
+TEST_CASE("sound sign: golden pictures") {
+  const Forecast f = sample_forecast(kSummerMorning);
+  for (bool on : {true, false}) {
+    TestScreen t;
+    t.ui->show_sound(on, 3);
+    t.show(sample_state(&f), kSummerMorning);
+    CHECK(golden_difference(on ? "sound_on" : "sound_off", t.px.data()) < 1.5);
+  }
+}

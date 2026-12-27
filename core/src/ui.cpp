@@ -10,6 +10,7 @@
 #include "icons.h"
 #include "policy.h"
 #include "scene_view.h"
+#include "sound_sign.h"
 #include "ui_details.h"
 
 LV_FONT_DECLARE(font_urbanist_26)
@@ -336,12 +337,14 @@ struct Ui::Touch {
 Ui::Ui(lv_obj_t* root, UiActions actions)
     : home_(std::make_unique<Home>(root)),
       details_(std::make_unique<Details>(home_->root, std::move(actions))),
-      touch_(std::make_unique<Touch>(*home_)) {}
+      touch_(std::make_unique<Touch>(*home_)),
+      sign_(std::make_unique<SoundSign>(home_->root)) {}
 Ui::~Ui() { details_.reset(); }  // its objects lie inside those of the home screen
 
 void Ui::update(const AppState& s, int64_t utc, uint32_t anim_ms) {
   touch_->update(s, utc, anim_ms);
   if (touch_->asleep) return;
+  sign_->update();
   details_->update(touch_->screen, s, utc, anim_ms);
   const int64_t shown = touch_->player.shown(utc, anim_ms);
   home_->update(s, shown, anim_ms, touch_->screen == Screen::Home, details_->shade(), playing());
@@ -370,6 +373,7 @@ void Ui::wake() {
   touch_->asleep = false;
   touch_->last = lv_tick_get();
 }
+void Ui::show_sound(bool on, int volume) { sign_->show(on, volume); }
 bool Ui::playing() const { return touch_->player.playing(); }
 Screen Ui::screen() const { return touch_->screen; }
 uint32_t Ui::ms_since_touch() const { return touch_->idle(); }

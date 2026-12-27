@@ -13,9 +13,9 @@
 namespace device {
 namespace {
 
-constexpr char kTag[] = "storage", kSpace[] = "weather", kSettings[] = "settings", kForecast[] = "forecast";
+constexpr char kTag[] = "storage", kSpace[] = "weather", kSettings[] = "settings", kForecast[] = "forecast", kSound[] = "sound";
 // Raise a number when the structure changes. Old data then counts as missing.
-constexpr uint16_t kSettingsVersion = 1, kForecastVersion = 1;
+constexpr uint16_t kSettingsVersion = 1, kForecastVersion = 1, kSoundVersion = 1;
 
 struct Header {
   uint16_t version;
@@ -103,6 +103,14 @@ void clear_settings() {
   remove(kSettings);
   remove(kForecast);
 }
+
+bool load_sound(SoundSettings& out) {
+  const auto b = load<SoundSettings>(kSound, kSoundVersion);
+  if (b) out = b->data;
+  return b != nullptr;
+}
+
+bool save_sound(const SoundSettings& s) { return save(kSound, kSoundVersion, s, 0); }
 
 bool load_forecast(Forecast& out) {
   const auto b = load<Forecast>(kForecast, kForecastVersion);

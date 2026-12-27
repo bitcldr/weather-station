@@ -13,6 +13,7 @@
 #include <atomic>
 #include <ctime>
 
+#include "astro.h"
 #include "clock_chip.h"
 #include "display.h"
 #include "fetch.h"
@@ -22,6 +23,7 @@
 #include "policy.h"
 #include "portal.h"
 #include "power.h"
+#include "speaker.h"
 #include "storage.h"
 #include "timesync.h"
 #include "turn.h"
@@ -41,6 +43,9 @@ AppState state{};
 Ui* ui;
 std::atomic<bool> setup_wanted{false};
 std::atomic<int64_t> internet_time{0};
+// Only app_main() uses these two.
+SoundSwitch sound{{}};
+int64_t next_sound_check = 0;
 
 void read_power(int64_t t) {
   static int64_t next = 0;
@@ -67,6 +72,41 @@ int read_turn(int64_t t) {
   return turned = quarters;
 }
 
+bool night_now() {  // needs the LVGL lock
+  if (!state.time_valid || !state.forecast) return false;
+  return is_night(int((time(nullptr) + forecast.utc_offset_s) % 86400 / 60));
+}
+
+// Fits the sound to the weather, the time and the owner's wish.
+void update_sound(int64_t t) {
+  if (t < next_sound_check) return;
+  next_sound_check = t + kSecond;
+  static astro::SkyClock sky;
+  SoundChoice c{Sound::None, 0};
+  {
+    device::DisplayLock lock;
+    const int64_t utc = time(nullptr);
+    const auto now = state.time_valid && state.forecast ? forecast_now(forecast, utc) : std::nullopt;
+    if (now && sound.playing(t / 1000, night_now()))
+      c = sound_for(now->weather, sky.at(utc, state.settings.lat, state.settings.lon, forecast.utc_offset_s).is_day);
+  }
+  device::speaker_volume(sound.settings().volume);
+  device::speaker_play(c);
+}
+
+// Waits until the owner is done, because flash memory wears out.
+void save_sound_settings(int64_t t) {
+  static SoundSettings saved = sound.settings(), seen = saved;
+  static int64_t since = 0;
+  const auto same = [](SoundSettings a, SoundSettings b) { return a.on == b.on && a.volume == b.volume; };
+  const SoundSettings now = sound.settings();
+  if (!same(now, seen)) {
+    seen = now;
+    since = t;
+  }
+  if (!same(now, saved) && t - since >= 3 * kSecond && device::save_sound(now)) saved = now;
+}
+
 void handle_keys() {
   while (const auto k = device::keys_next()) {
     device::DisplayLock lock;
@@ -76,6 +116,14 @@ void handle_keys() {
     } else if (k->key == device::Key::Boot && k->press == Press::Short && ui->screen() != Screen::Setup) {
       ui->wake();
       if (!was_dark) ui->play_day();
+    } else if (k->key == device::Key::Custom && ui->screen() != Screen::Setup) {
+      const int64_t t = esp_timer_get_time();
+      if (k->press == Press::Short) sound.toggle(t / 1000, night_now());
+      else sound.next_volume();
+      next_sound_check = 0;
+      if (was_dark) continue;  // the display stays off
+      ui->wake();
+      ui->show_sound(sound.playing(t / 1000, night_now()), sound.settings().volume);
     }
   }
 }
@@ -184,6 +232,7 @@ extern "C" void app_main() {
   device::storage_start();
   bool ready = device::load_settings(state.settings);
   if (!ready) state.settings.brightness = kFirstBrightness;
+  if (SoundSettings s; device::load_sound(s)) sound = SoundSwitch(s);
   state.version = esp_app_get_description()->version;
   if (ready && device::load_forecast(forecast)) state.forecast = &forecast;
   device::display_start();
@@ -217,6 +266,8 @@ extern "C" void app_main() {
       brightness = state.settings.brightness;
     }
     save_brightness(brightness, t);
+    update_sound(t);
+    save_sound_settings(t);
     report(t);
     vTaskDelay(pdMS_TO_TICKS(20));  // short, because a button must act at once
   }

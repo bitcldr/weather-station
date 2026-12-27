@@ -7,6 +7,7 @@
 #include "app_state.h"
 
 class Details;
+class SoundSign;
 
 enum class Screen : uint8_t { Home, SunMoon, Hourly, Week, Settings, Setup };
 
@@ -29,6 +30,7 @@ class Ui {
   void set_asleep(bool asleep);
   bool asleep() const;
   void wake();  // ends the sleep and counts as a touch
+  void show_sound(bool on, int volume);  // for two seconds, volume 1 to 5
   uint32_t ms_since_touch() const;
 
  private:
@@ -37,4 +39,5 @@ class Ui {
   std::unique_ptr<Home> home_;
   std::unique_ptr<Details> details_;
   std::unique_ptr<Touch> touch_;
+  std::unique_ptr<SoundSign> sign_;
 };

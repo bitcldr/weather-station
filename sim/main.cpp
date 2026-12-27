@@ -25,7 +25,7 @@ struct Sim {
   int64_t utc = std::time(nullptr);
   Weather weather = Weather::Clear;
   uint8_t brightness = 80;
-  bool power = false, play_day = false, mixed = false, play = false, quit = false, us = false, battery = false, offline = false;
+  bool show_sound = false, power = false, play_day = false, mixed = false, play = false, quit = false, us = false, battery = false, offline = false;
   SoundSwitch sound{{}};
 } sim;
 
@@ -76,6 +76,7 @@ int on_event(void*, SDL_Event* e) {
   if (key == SDLK_d) sim.power = true;
   if (key == SDLK_s) sim.sound.toggle(SDL_GetTicks(), false);
   if (key == SDLK_v) sim.sound.next_volume();
+  if (key == SDLK_s || key == SDLK_v) sim.show_sound = true;
   if (key == SDLK_x) sim.mixed = !sim.mixed;
   if (key == SDLK_f) sim.us = !sim.us;
   if (key == SDLK_b) sim.battery = !sim.battery;
@@ -121,6 +122,7 @@ int main() {
     mixer.play(sim.sound.playing(now, false) ? sound_for(sim.weather, day) : SoundChoice{Sound::None, 0});
     mixer.set_volume(sim.sound.settings().volume);
     if (speaker) SDL_UnlockAudioDevice(speaker);
+    if (std::exchange(sim.show_sound, false)) ui.show_sound(sim.sound.playing(now, false), sim.sound.settings().volume);
     ui.update(state, sim.utc, now);
     lv_timer_handler();
     SDL_Delay(8);
