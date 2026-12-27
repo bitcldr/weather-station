@@ -25,7 +25,7 @@ The sky follows the real date and time. It shows the sun by day and the moon in 
 
 - Room temperature or humidity. Waveshare's documentation lists no sensor for them on this board.
 - More than one city.
-- Sound, voice control, and weather alerts (call).
+- Voice control and weather alerts (call). Sound came later, in [its own design](2026-12-27-buttons-and-sound-design.md).
 - A phone app or a cloud account (call).
 
 ## Anti-goals

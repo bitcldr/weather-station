@@ -70,3 +70,20 @@ Measured on 2026-12-24 with the home screen and the temporary setup network open
 
 The network does not slow the animation. The draw timer must not wait between frames: with a timer of 33 ms,
 the speed fell to about 20 fps, because each frame takes 35 ms and then missed the next slot.
+
+## With playback and sound
+
+Measured on 2026-12-27. Both processor cores now draw each strip of the picture, half each. This and
+faster fill functions raised the still home screen from 24.4 to about 26 fps.
+
+| Case | Speed (fps) |
+|------|-------------|
+| Home screen, overcast, no sound | 26.0 |
+| Home screen, overcast, with sound | 25.8 |
+| Storm, with sound | 20.6 |
+| "Show me the day", all weather types, average | 19.6 |
+| "Show me the day", slowest part (rain and storm at night) | 17.7 |
+
+The first version of the playback reached 8 fps. The light changes in every frame, so the stored
+picture of the landscape was painted again each time, into slow external memory. During playback the
+landscape is now painted straight into the strips in fast internal memory.
